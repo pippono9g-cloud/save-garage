@@ -201,49 +201,50 @@ function metaHtml(choice, escape, translate) {
 
 // Match in-game behavior: Skin tone colors the body while the face keeps its own shade so users can match the neck seam.
 // Also guard by height relative to SKEL_Head because NPC .glb mesh/material names are often hashed hex IDs.
-const SKIP_SKIN_MAT = /head|face|ear|scalp|eye|cornea|pupil|iris|teeth|tooth|tongue|gum|lash|brow|hair|beard|nail|glass|lens|ring|earring|choker|metal|watch|brace|jewel/i;
-
-function meshWorldCenterY(o) {
-  const g = o?.geometry;
-  if (!g) return null;
-  if (!g.boundingBox) g.computeBoundingBox?.();
-  const bb = g.boundingBox;
-  if (!bb) return null;
-  const cx = (bb.min.x + bb.max.x) * 0.5;
-  const cy = (bb.min.y + bb.max.y) * 0.5;
-  const cz = (bb.min.z + bb.max.z) * 0.5;
-  const e = o.matrixWorld?.elements;
-  return e ? e[1] * cx + e[5] * cy + e[9] * cz + e[13] : cy;
+// ViceLab: a tone goes on the body's skin only (never the clothes, teeth or the head), and in place of the colour the
+// texture has, not on top of it: the material's colour is wanted ÷ had (linear), so any body shows the same for a tone.
+// Wanted: the character's own body colour, moved from their own tone to the one picked (both from the game's table)
+const SKIN_BODY = /shader00_210fbc6a/, SKIN_MOUTH = /^(d4688e960ba957d6|71d9c2337096a066)\//;
+const OWN_SKIN = {lucia: {seen: '#95745F', tone: '#D7AE8F'}, jason: {seen: '#A87C6A', tone: '#E6BDA0'}};
+const texColours = new WeakMap();
+function textureColour(image) {                             // the median skin-like pixel, '#rrggbb' or ''
+  if (!image) return '';
+  if (!texColours.has(image)) {
+    let hex = '';
+    try {
+      const ctx = new OffscreenCanvas(64, 64).getContext('2d', {willReadFrequently: true});
+      ctx.drawImage(image, 0, 0, 64, 64);
+      const d = ctx.getImageData(0, 0, 64, 64).data, px = [];
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i + 1], b = d[i + 2];
+        if (d[i + 3] > 200 && r > 40 && r > g && g >= b - 8 && r - b > 12 && r - b < 130) px.push([r, g, b]);
+      }
+      if (px.length > 100) hex = '#' + [0, 1, 2].map(c => px.map(p => p[c]).sort((x, y) => x - y)[px.length >> 1].toString(16).padStart(2, '0')).join('');
+    } catch { /* an image the canvas can't read: left as it is */ }
+    texColours.set(image, hex);
+  }
+  return texColours.get(image);
 }
-
-function applySkinTone(v, hex) {
+function applySkinTone(v, hex, who) {
   const root = v?.base?.root;
   if (!root?.traverse) return;
-  root.updateMatrixWorld?.(true);
-  const clean = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '';
-  const headBone = v?.base?.bones?.get?.('SKEL_Head');
-  const headY = headBone?.matrixWorld?.elements?.[13];
-  const neckCutY = Number.isFinite(headY) ? headY - 0.11 : null;
+  const own = OWN_SKIN[who] || OWN_SKIN.lucia, clean = /^#[0-9a-f]{6}$/i.test(hex || '') ? hex : '';
   root.traverse(o => {
     if (!o?.isMesh || !o.material) return;
-    const meshName = String(o.name || '');
-    const cy = meshWorldCenterY(o);
-    const isHeadHeight = neckCutY != null && cy != null && cy >= neckCutY;
     for (const m of [].concat(o.material)) {
-      if (!m?.color?.getHex) continue;
-      const matName = String(m.name || '');
-      if (isHeadHeight || SKIP_SKIN_MAT.test(`${meshName} ${matName}`)) {
-        if (m.userData.vlBaseColor != null && m.color.getHex() !== m.userData.vlBaseColor) {
-          m.color.setHex(m.userData.vlBaseColor);
-          m.needsUpdate = true;
-        }
-        continue;
+      const name = String(m?.name || '');
+      if (!m?.color?.clone || !SKIN_BODY.test(name) || SKIN_MOUTH.test(name)) continue;
+      const base = m.userData.vlBase ||= {r: m.color.r, g: m.color.g, b: m.color.b};
+      let {r, g, b} = base;
+      // an untextured body already carries a skin colour as its own (body-preview.js matchFlatSkin)
+      const has = clean && (m.map ? textureColour(m.map.image) : '#' + m.color.clone().setRGB(r, g, b).getHexString());
+      if (clean && has) {
+        const lin = h => m.color.clone().setStyle(h), to = lin(clean), tone = lin(own.tone), seen = lin(own.seen), had = lin(has);
+        const k = c => seen[c] * to[c] / tone[c] / Math.max(had[c], 0.001);
+        [r, g, b] = m.map ? [k('r'), k('g'), k('b')] : [seen.r * to.r / tone.r, seen.g * to.g / tone.g, seen.b * to.b / tone.b];
       }
-      if (m.userData.vlBaseColor == null) m.userData.vlBaseColor = m.color.getHex();
-      const prevHex = m.color.getHex();
-      if (!clean) m.color.setHex(m.userData.vlBaseColor);
-      else m.color.setStyle(clean);
-      if (m.color.getHex() !== prevHex) m.needsUpdate = true;
+      m.color.setRGB(r, g, b);
+      m.needsUpdate = true;
     }
   });
 }
@@ -287,7 +288,7 @@ export async function faceShot({viewer: v, mod, body, base, model, who, id, asse
 }
 
 export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, escape, translate = s => s} = {}) {
-  let root = null, viewer = null, ctl = null, hdCtl = null, key = '', serial = 0, poseApply = null, currentShape = {}, currentTone = '';
+  let root = null, viewer = null, ctl = null, hdCtl = null, key = '', serial = 0, poseApply = null, currentShape = {}, currentTone = '', currentWho = 'lucia';
   let baseLights = null, baseCamLimits = null, hdLoaded = false, activeCam = 'three-quarter', armsDown = true, stances = null;
   let stageLight = 'dark', spinning = false, appliedToneKey = null, poseRaf = 0;
   const pose = () => {
@@ -303,7 +304,7 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
     if (!viewer?.base) return;
     if (!force && appliedToneKey === currentTone) return;
     appliedToneKey = currentTone;
-    applySkinTone(viewer, currentTone);
+    applySkinTone(viewer, currentTone, currentWho);
     viewer.render();
   };
   function dispose() {
@@ -317,6 +318,7 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
     if (root.parentNode !== slot) slot.append(root);
     currentShape = choice.shape || {};
     currentTone = choice.skinTone || '';
+    currentWho = choice.who || 'lucia';
     const {shape, skinTone, ...geometry} = choice;
     const next = JSON.stringify(geometry);
     if (next === key) { pose(); tone(); return; }
@@ -442,14 +444,14 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
       const hasHd = hasHigherTier(activeModel);
       say(hasHd ? 'Enhancing face and hair detail (HD)…' : 'Refining hair strands and lighting…');
       try {
-        await activeBody.dress(viewer, choice.base, {who: choice.who, model: choice.id || 'own', resolved: activeResolved, pieces: [],
-          bodyOnly: true, assets: choice.assets, tier: x => bestTier(x, true), signal: hc.signal, disposeTree: activeMod.disposeTree});
+        await activeBody.dress(viewer, choice.base, {who: choice.who, model: choice.id || 'own', resolved: activeResolved, pieces: activePieces || [],
+          bodyOnly: !activePieces?.length, assets: choice.assets, hairColour: choice.hairColour, strandHair: true, tier: x => bestTier(x, true), signal: hc.signal, disposeTree: activeMod.disposeTree});
         if (hc.signal.aborted || signal.aborted || job !== serial) return;
         hdLoaded = true;
         poseApply = activeBody.bindControls(viewer, choice.base, hc.signal, () => { if (job === serial) pose(); }, activeMod.disposeTree);
         pose();
         applyStance();
-        applySkinTone(viewer, currentTone);
+        applySkinTone(viewer, currentTone, currentWho);
         activeBody.frameBody(viewer);
         baseCamLimits = snapshotCameraLimits(viewer);
         if (activeCam === 'face') { applyLightPreset(viewer, FACE_LIGHT); applyFaceFraming(viewer, baseCamLimits); }
@@ -482,7 +484,7 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
       const st = armsDown ? stances?.[choice.who]?.idle || null : null;
       viewer.setStance(st, false);
       if (poseApply) viewer.setPose(poseApply(currentShape));
-      applySkinTone(viewer, currentTone);
+      applySkinTone(viewer, currentTone, currentWho);
       if (activeCam === 'face') applyFaceFraming(viewer, baseCamLimits);
       viewer.render();
     };
@@ -506,7 +508,14 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
       if (choice.problem) { say(choice.problem); root.querySelector('.ns-preview-controls').hidden = true; return; }
       const index = await loadIndex(signal);
       if (signal.aborted || job !== serial) return;
-      const matched = resolve(index, choice);
+      // ViceLab: choice.mix names the looks the body, the face and the hair come from, when they differ
+      const part = spec => {
+        if (!spec) return null;
+        const m = spec.id === 'own' ? choice.base : resolve(index, {...choice, ...spec, own: false, hash: '', problem: ''});
+        return m?.base?.web ? m : null;
+      };
+      const mixBody = part(choice.mix?.body), mixFace = part(choice.mix?.face), mixHair = part(choice.mix?.hair);
+      const matched = mixBody || resolve(index, choice);
       const useFallbackBody = !matched?.base?.web && (choice.codePreview || choice.codeModel) && !!choice.base?.base?.web;
       const model = matched?.base?.web ? matched : (useFallbackBody ? choice.base : null);
       if (!model?.base?.web) {
@@ -521,10 +530,15 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
       if (v.scene) v.scene.background = null;
       v.renderer?.setClearColor?.(0x000000, 0);
       baseLights = snapshotLights(v);
-      const pieces = activePieces = [];
+      // ViceLab: every model, the character's own too, wears the plain clothes the cards' figures wear, untinted
+      // (white). A look's model is also open under the chest (clothes cover it in the game)
+      const plain = (choice.fallback || []).filter(g => g?.src?.web).map(({tint: _t, ...g}) => g);
+      const pieces = activePieces = plain.length >= 2 ? plain : [];
       const resolved = activeResolved = {...choice.base, ...model, poses: choice.base?.poses || {}};
+      if (mixFace && mixFace.base.web.url !== model.base.web.url) resolved.head = mixFace.base;
+      if (mixHair) { resolved.hair = mixHair.hair; resolved.scalp = mixHair === choice.base ? choice.base.scalp : null; }
       await body.dress(v, choice.base, {who: choice.who, model: choice.id || 'own', resolved, pieces,
-        bodyOnly: true, assets: choice.assets, tier: x => bestTier(x, false), signal, disposeTree: mod.disposeTree});
+        bodyOnly: !pieces.length, assets: choice.assets, hairColour: choice.hairColour, strandHair: true, tier: x => bestTier(x, false), signal, disposeTree: mod.disposeTree});
       if (signal.aborted || job !== serial) return;
       poseApply = body.bindControls(v, choice.base, signal, () => { if (job === serial) pose(); }, mod.disposeTree);
       pose();
@@ -532,7 +546,7 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
         try { const modSt = await loadStances(); stances = modSt?.STANCES || modSt?.default || null; } catch { /* ignore */ }
       }
       applyStance();
-      applySkinTone(v, currentTone);
+      applySkinTone(v, currentTone, currentWho);
       body.frameBody(v);
       baseCamLimits = snapshotCameraLimits(v);
       applyCameraView(v, activeCam, baseCamLimits);

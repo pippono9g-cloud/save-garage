@@ -146,7 +146,19 @@ SHOWN = (
     '8ffe3be2', '7fe10460', '56af6bb5', 'a5a83897',
 )
 
+# ViceLab: the other colours a character look of the game wears, so the page has them too
+WORN = (
+    '574bef4a', '664b68fc', 'de17cf3f', 'ab95e6bf', 'd7c4b34f', '14e0819e', 'aa2ca605', 'd4e7cc0f', '9975aab3',
+    '4886671d', '0a38e216', 'a7d6308a', '87fb33a1', '61fc4ee3', '7b11b8c3', 'd4e75ef0', 'da9a45cf', '6e32d0ba',
+    '44d55285', '688a3a96', 'f9b17643', '9fbe2ea3', '79d13719', 'a775dac3', 'f0b341a4', 'e3a7624d', '5ae6bca3',
+    '0d051da4',
+)
+
 
 def rows():
-    """[[kit, 'rrggbb']] for the page, lightest first."""
-    return [[k, TONES[k]] for k in SHOWN]
+    """[[kit, 'rrggbb']] for the page, lightest first: every colour of the table once. A colour two kits share keeps the
+    kit that is in SHOWN, else one a character wears."""
+    pick = {}
+    for k in (*SHOWN, *WORN, *TONES):
+        pick.setdefault(TONES[k], k)
+    return [[k, TONES[k]] for k in TONES if pick[TONES[k]] == k]

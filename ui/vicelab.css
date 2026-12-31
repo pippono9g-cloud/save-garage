@@ -61,8 +61,13 @@
 .skin-match { margin: .6rem 0; padding: .6rem .8rem; border: 1px solid var(--sg-line, #2a3340); border-radius: .6rem; }
 .skin-match[hidden] { display: none; }
 .skin-match-head, .skin-chip, .skin-rate { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
-.skin-grid { display: grid; grid-template-columns: repeat(4, max-content); gap: .4rem 1.25rem; align-items: center; margin: .45rem 0; overflow-x: auto; }
-.skin-title { font-weight: 700; }
+.skin-grid { display: grid; grid-template-columns: repeat(5, max-content); gap: .3rem .75rem; align-items: start; margin: .45rem 0; overflow-x: auto; }
+.skin-title { font-weight: 700; padding-block: .3rem; }
+.skin-col { padding-inline: .5rem; font-size: .85em; color: var(--sg-text-2, #9aa6b2); }
+.skin-cell { display: grid; gap: .15rem; justify-items: start; align-content: start; align-self: stretch; padding: .3rem .5rem; border: 1px solid transparent; border-radius: .5rem; }
+.skin-cell.is-changed { border-color: #d97706; background: rgba(217, 119, 6, .1); }
+.skin-grid .skin-rate { align-self: center; }
+.skin-from { font-size: .9em; color: var(--sg-tube-lucia, #6cb6ff); white-space: nowrap; }
 .skin-match .skin-changed { color: #d97706; }
 .skin-match code { font-size: .85em; }
 .skin-dot { width: 1.1rem; height: 1.1rem; border-radius: 50%; border: 1px solid rgba(127, 127, 127, .6); }
@@ -93,3 +98,71 @@
 .skin-card .skin-de.is-ok { color: #16a34a; }
 .skin-card .skin-de.is-near { color: #d97706; }
 .skin-card .skin-de.is-off { color: #e11d48; }
+
+/* "What to change": the title on its own row, the boxes under it, small */
+.cl-parts { gap: .4rem .5rem; }
+.cl-parts legend { inline-size: 100%; margin: 0 0 .1rem; }
+.cl-parts .check { margin-top: 0; padding: .3rem .6rem; gap: .4rem; min-block-size: 0; font-size: var(--sg-text-label, .85rem); border-radius: .45rem; }
+.cl-parts .check input { width: .95rem; height: .95rem; }
+
+/* the skin table with "What to change" on its right, in one box; the explanations show when Details is opened */
+.vl-look-top { display: grid; grid-template-columns: auto minmax(11rem, 1fr); align-items: start; gap: .6rem 1.25rem; margin: .6rem 0; padding: .6rem .8rem; border: 1px solid var(--sg-line, #2a3340); border-radius: .6rem; }
+.vl-look-top .skin-match { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.vl-look-top .cl-parts { min-inline-size: 0; margin: 0; flex-direction: column; align-items: flex-start; }
+@media (max-width: 900px) { .vl-look-top { grid-template-columns: minmax(0, 1fr); } }
+.vl-look-top:not(:has(.vl-more[open])) p.note:not(.vl-keep) { display: none; }
+.vl-look-top .vl-more > summary { cursor: pointer; font-size: var(--sg-text-label, .85rem); color: var(--sg-tube-lucia, #6cb6ff); }
+.vl-look-top .cl-parts .check { order: -2; }                 /* the boxes, then Details, then what it opens */
+.vl-look-top .vl-more { order: -1; }
+.vl-look-top .cl-parts legend { order: -3; }                 /* above the boxes moved up by the two rules before */
+/* the table: smaller type, no edges (what changes keeps its tint) */
+.vl-look-top .skin-match { font-size: .9rem; }
+.vl-look-top .skin-match .skin-cell { border: 0; padding-block: .2rem; }
+.vl-look-top .skin-match .skin-verdict { border: 0; padding: 0; }
+.vl-look-top .skin-match .skin-cell.is-changed { background: rgba(217, 119, 6, .2); }
+.vl-look-top .skin-match .skin-dot { width: .85rem; height: .85rem; }
+
+/* the looks in use, under the box */
+.vl-using { margin: .6rem 0; }
+.vl-using .ns-group-h { margin: 0 0 .4rem; }
+.vl-using .vl-use { font-size: var(--sg-text-label, .85rem); font-weight: 700; color: var(--sg-tube-lucia, #6cb6ff); }
+.vl-using .vl-use { display: block; }
+
+.vl-using .ns-card { position: relative; }
+.vl-using .vl-x { position: absolute; inset-block-start: .25rem; inset-inline-end: .35rem; z-index: 3; inline-size: 1.5rem; block-size: 1.5rem; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(127, 127, 127, .25); color: var(--sg-text-1, #fff); font-size: 1.05rem; line-height: 1; cursor: pointer; }
+.vl-using .vl-x:hover, .vl-using .vl-x:focus-visible { background: #e11d48; color: #fff; }
+.vl-using .btn.vl-held { border: 1px solid #0ea5e9; color: var(--sg-tube-lucia, #6cb6ff); background: transparent; cursor: default; }   /* the save's own: not picked */
+.cl-parts .vl-cov { margin: 0; font-size: .85rem; order: -2; flex-basis: 100%; }
+
+/* Skin tone: the face's colour beside the body's */
+.ns-tone-pair { align-items: center; flex-wrap: wrap; gap: .5rem; font-size: .82rem; }
+.ns-tone-pair[hidden] { display: none; }
+.ns-tone-pair code { font-size: .78rem; }
+/* small square tones, packed, as many in a row as fit */
+.ns-tone-grid, .ns-sliders-table .ns-tones .ns-tone-grid { grid-template-columns: repeat(auto-fill, .875rem); gap: 2px; }
+.ns-tone-grid .ns-tone, .ns-sliders-table .ns-tones .ns-tone-grid .ns-tone { inline-size: .875rem; block-size: .875rem; min-block-size: 0; border: 0; border-radius: 1px; }
+.ns-tone-grid .ns-tone[aria-pressed="true"] { outline: 2px solid #fff; outline-offset: 1px; z-index: 1; }
+.ns-tone-grid .ns-tone:hover { outline: 1px solid #fff; z-index: 2; }
+.ns-tone-grid .ns-tone.is-own::after { inline-size: .25rem; block-size: .25rem; border-width: 1px; inset-block-end: auto; inset-inline-end: auto; inset-block-start: 50%; inset-inline-start: 50%; translate: -50% -50%; }
+/* the code of the tone under the pointer, over it */
+.ns-tone-grid .ns-tone:is(:hover, :focus-visible)::before { content: attr(data-hex); position: absolute; inset-block-end: calc(100% + 6px); inset-inline-start: 50%; translate: -50% 0; z-index: 30; padding: .15rem .4rem; border: 1px solid var(--sg-line-2); border-radius: 6px; background: #05070a; color: #fff; font: .75rem/1.3 ui-monospace, monospace; white-space: nowrap; pointer-events: none; }
+[dir="rtl"] .ns-tone-grid .ns-tone::before { translate: 50% 0; }
+/* the closest squares */
+.ns-near-h { margin-block-end: .25rem; }
+.ns-tone-near { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .2rem; max-inline-size: 30rem; }
+.ns-tone-near[hidden] { display: none; }
+.ns-near { display: flex; flex-direction: column; align-items: center; gap: .15rem; min-inline-size: 0; padding: .2rem 0; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
+.ns-near:hover, .ns-near:focus-visible { border-color: var(--sg-line-2); }
+.ns-near[aria-pressed="true"] { border-color: #fff; }
+.ns-near:disabled { cursor: not-allowed; opacity: .55; }
+.ns-near-sq { inline-size: 2rem; block-size: 2rem; border-radius: 2px; }
+.ns-near code, .ns-near small { font-size: .68rem; line-height: 1.2; }
+
+/* the game's hair colours, squares like the skin tones; the name shows under the pointer */
+.ns-sliders-table .ns-tones .ns-hairc-grid { display: grid; grid-template-columns: repeat(auto-fill, .875rem); gap: 2px; position: relative; }
+.ns-sliders-table .ns-tones .ns-hairc { width: .875rem; height: .875rem; padding: 0; border: 0; border-radius: 1px; background: var(--tone); cursor: pointer; }
+.ns-sliders-table .ns-tones .ns-hairc:hover, .ns-sliders-table .ns-tones .ns-hairc:focus-visible { outline: 1px solid #fff; }
+.ns-sliders-table .ns-tones .ns-hairc[aria-pressed="true"] { outline: 2px solid #fff; }
+.ns-hairc:hover::before, .ns-hairc:focus-visible::before { content: attr(data-hex); position: absolute; left: 0; top: -1.5rem; z-index: 3; padding: 2px 6px; border-radius: 4px; background: #000; color: #fff; font-size: .75rem; white-space: nowrap; pointer-events: none; }
+.ns-hairc-h { margin: .5rem 0 .25rem; }

@@ -1,6 +1,6 @@
 // Save Garage - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 import * as THREE from 'three';
-import * as hair from './wardrobe/viewer-hair.js?vl=hair2';
+import * as hair from './wardrobe/viewer-hair.js?vl=hair10';
 import * as look from './wardrobe/viewer-look.js';
 import {greenUp} from './wardrobe/avatar-stream.js';
 import * as npc from './wardrobe/viewer-npc.js';
@@ -363,7 +363,144 @@ export function frameBody(v) {
 
 // Load a complete outfit before swapping the visible body. Keep all geometry
 // local to this viewer: fitting a top must never change the Wardrobe's cache.
-export async function dress(viewer, player, {who, model, pieces, assets, baked, tier, hairTier, bodyOnly, signal, disposeTree, resolved}) {
+// ViceLab: a look's own model has no texture on the chest and arms (one flat colour, paler than its legs): they take the
+// middle colour of the skin texture the same model does have
+function matchFlatSkin(root) {
+  if (typeof OffscreenCanvas !== 'function') return;
+  const flat = [], mapped = [];
+  root.traverse(o => {
+    if (o.isMesh) for (const m of [].concat(o.material)) {
+      const name = String(m?.name || '');
+      if (name.includes('shader00_210fbc6a') && !/^(d4688e960ba957d6|71d9c2337096a066)\//.test(name)) (m.map ? mapped : flat).push(m);
+    }
+  });
+  if (!flat.length || !mapped.length) return;
+  const ctx = new OffscreenCanvas(64, 64).getContext('2d', {willReadFrequently: true}), found = [];
+  for (const m of mapped) {
+    if (!m.map.image) continue;
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.drawImage(m.map.image, 0, 0, 64, 64);
+    const d = ctx.getImageData(0, 0, 64, 64).data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], bl = d[i + 2];
+      if (d[i + 3] > 200 && r > 40 && r > g && g >= bl - 8 && r - bl > 12 && r - bl < 130) found.push([r, g, bl]);
+    }
+  }
+  if (!found.length) return;
+  const mid = [0, 1, 2].map(c => found.map(p => p[c]).sort((x, y) => x - y)[found.length >> 1]);
+  for (const m of flat) m.color.setStyle(`rgb(${mid.join(', ')})`);
+}
+
+// ViceLab: a look's hair over bare scalp shows the skin between its strands, where the game has a thick head of hair.
+// With no scalp file for it, the head's skin under the strands' roots is turned towards the hair's colour (a colour per
+// vertex, on copies: the files' own geometry and materials are shared)
+const HEAD_SKIN = /shader00_379efcef/, SCALP_FULL = .013, SCALP_NONE = .023, SCALP_SHARE = .97;
+const SCALP_CROWN = .042, SCALP_DEEP = .6, BROW_FULL = .0025, BROW_NONE = .0075, BROW_SHARE = .72;
+function skinOf(image) {                                    // the head texture's middle skin colour, linear [r, g, b]
+  try {
+    const ctx = new OffscreenCanvas(64, 64).getContext('2d', {willReadFrequently: true}), px = [];
+    ctx.drawImage(image, 0, 0, 64, 64);
+    const d = ctx.getImageData(0, 0, 64, 64).data;
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      if (d[i + 3] > 200 && r > 40 && r > g && g >= b - 8 && r - b > 12 && r - b < 130) px.push([r, g, b]);
+    }
+    if (px.length < 100) return null;
+    return [0, 1, 2].map(c => (px.map(p => p[c]).sort((x, y) => x - y)[px.length >> 1] / 255) ** 2.2);
+  } catch { return null; }
+}
+// the strands in the game's colour (the files of another character's hair are white, the game tints them), a second
+// colour on every sixth strand for streaks; each a touch lighter or darker than the next. The width (alpha) is kept
+function colourHair(THREE, root, [main, streak]) {
+  const a = new THREE.Color(main), b = streak ? new THREE.Color(streak) : a;
+  root.traverse(o => {
+    if (!o.isLine) return;
+    const slot = hair.slotOf(o), old = o.geometry.getAttribute('color'), idx = o.geometry.index?.array;
+    if (!old || !idx) return;
+    // brows and lashes only where their file is white too: the hair's colour, deeper (lashes darkest)
+    if (slot !== 'hair' && !(/^(brows|lashes)$/.test(slot) && Math.min(old.getX(0), old.getY(0), old.getZ(0)) > .5)) return;
+    const deep = slot === 'lashes' ? .35 : slot === 'brows' ? 1.15 : 1;
+    const size = old.itemSize, out = new Float32Array(old.count * size);
+    // along the strand, 0 root to 1 tip: the game's hair is lighter at the ends
+    const along = hair.strandParams(idx, old.count).t;
+    for (let s = 0, n = 0, c = a, shade = 1; s < idx.length >> 1; s++) {
+      if (!s || idx[s * 2] !== idx[s * 2 - 1]) { c = slot !== 'hair' || n % 6 ? a : b; shade = deep * (.85 + (n * 37 % 31) / 100); n++; }
+      for (const v of [idx[s * 2], idx[s * 2 + 1]]) {
+        const end = slot === 'hair' ? Math.min(1, Math.max(0, (along[v] - .55) / .45)) : 0, k = shade * (1 + .6 * end * end);
+        // green and blue lifted: the strand shader warms every colour, which turned dark brown red
+        out[v * size] = c.r * k; out[v * size + 1] = c.g * k * 1.1; out[v * size + 2] = c.b * k * 1.2;
+        if (size === 4) out[v * size + 3] = old.getW(v);
+      }
+    }
+    o.geometry = o.geometry.clone();
+    o.geometry.setAttribute('color', new THREE.BufferAttribute(out, size));
+  });
+}
+function tintScalp(THREE, heads, strands) {
+  // hair: the strands' roots, and a wider reach on the crown (a parting has no roots of its own). Brows: every point
+  // of their strands, lighter, so the arch reads unbroken where the strands are sparse or sink into the skin
+  const make = size => ({size, cells: new Map(), sum: [0, 0, 0], n: 0}), hairSet = make(SCALP_CROWN), browSet = make(BROW_NONE);
+  const v = new THREE.Vector3(), normal = new THREE.Vector3(), key = (s, x, y, z) => `${Math.floor(x / s.size) + 0},${Math.floor(y / s.size)},${Math.floor(z / s.size)}`;
+  strands.updateMatrixWorld(true);
+  strands.traverse(o => {
+    const slot = o.isLine && hair.slotOf(o);
+    if (slot !== 'hair' && slot !== 'brows') return;
+    const set = slot === 'hair' ? hairSet : browSet;
+    const pos = o.geometry.getAttribute('position'), col = o.geometry.getAttribute('color'), idx = o.geometry.index?.array;
+    if (!pos || !col || !idx) return;
+    for (let s = 0; s < idx.length >> 1; s++) {
+      const root = !s || idx[s * 2] !== idx[s * 2 - 1];
+      for (const at of slot === 'brows' ? [idx[s * 2], idx[s * 2 + 1]] : root ? [idx[s * 2]] : []) {
+        v.fromBufferAttribute(pos, at).applyMatrix4(o.matrixWorld);
+        const k = key(set, v.x, v.y, v.z);
+        (set.cells.get(k) || set.cells.set(k, []).get(k)).push(v.x, v.y, v.z);
+      }
+      if (root) { const tip = idx[s * 2 + 1]; set.sum[0] += col.getX(tip); set.sum[1] += col.getY(tip); set.sum[2] += col.getZ(tip); set.n++; }
+    }
+  });
+  if (!hairSet.n) return;
+  const near = (set, p) => {
+    let best = set.size * set.size;
+    for (let x = -1; x <= 1; x++) for (let y = -1; y <= 1; y++) for (let z = -1; z <= 1; z++) {
+      const list = set.cells.get(`${Math.floor(p.x / set.size) + x},${Math.floor(p.y / set.size) + y},${Math.floor(p.z / set.size) + z}`);
+      for (let i = 0; list && i < list.length; i += 3) best = Math.min(best, (p.x - list[i]) ** 2 + (p.y - list[i + 1]) ** 2 + (p.z - list[i + 2]) ** 2);
+    }
+    return Math.sqrt(best);
+  };
+  const ramp = (d, full, none) => Math.min(1, Math.max(0, (none - d) / (none - full)));
+  const mean = set => set.sum.map(c => c / Math.max(1, set.n));
+  const hairColour = mean(hairSet), browColour = browSet.n ? mean(browSet) : hairColour;
+  for (const root of heads) root?.traverse(o => {
+    if (!o.isMesh || Array.isArray(o.material) || !HEAD_SKIN.test(o.material?.name || '') || !o.material.map?.image || o.userData.vlScalp) return;
+    const skin = skinOf(o.material.map.image), pos = o.geometry.getAttribute('position'), nor = o.geometry.getAttribute('normal');
+    if (!skin || !pos) return;
+    o.updateMatrixWorld(true);
+    const to = o.isSkinnedMesh ? o.bindMatrix : o.matrixWorld, out = new Float32Array(pos.count * 3);
+    let tinted = 0;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(to);
+      // how much the skin faces up here: the crown, never the forehead
+      const up = nor ? ramp(-normal.fromBufferAttribute(nor, i).transformDirection(to).y, -.65, -.25) : 0;
+      const d = near(hairSet, v);
+      const scalp = SCALP_SHARE * ramp(d, SCALP_FULL + up * (SCALP_CROWN - SCALP_NONE), SCALP_NONE + up * (SCALP_CROWN - SCALP_NONE));
+      const brow = browSet.n ? BROW_SHARE * ramp(near(browSet, v), BROW_FULL, BROW_NONE) : 0;
+      const w = Math.max(scalp, brow), colour = brow > scalp ? browColour : hairColour, deep = brow > scalp ? 1 : SCALP_DEEP;
+      if (w) tinted++;
+      for (let c = 0; c < 3; c++) out[i * 3 + c] = 1 + w * (deep * colour[c] / Math.max(.01, skin[c]) - 1);
+    }
+    if (!tinted) return;
+    o.geometry = o.geometry.clone();
+    o.geometry.setAttribute('color', new THREE.BufferAttribute(out, 3));
+    const material = o.material.clone();
+    material.onBeforeCompile = o.material.onBeforeCompile;
+    material.customProgramCacheKey = o.material.customProgramCacheKey;
+    material.vertexColors = true;
+    o.material = material;
+    o.userData.vlScalp = true;
+  });
+}
+
+export async function dress(viewer, player, {who, model, pieces, assets, baked, tier, hairTier, bodyOnly, signal, disposeTree, resolved, hairColour, strandHair}) {
   const C = resolved || await resolveCharacter(player, who, assets, model);
   const slots = new Set((pieces || []).map(g => g.slot));
   if (!C || (!baked && !bodyOnly && !slots.has('full') && !(slots.has('bottom') && (slots.has('top') || slots.has('outer'))))) {
@@ -380,14 +517,33 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
   }
   try {
     const root = await open(tier(baked?.src || C.base));
+    // ViceLab: a face from another look (npc-preview.js): that model's head meshes (all above the neck, on the player's
+    // and every look's skeleton) in place of this one's
+    let donor = null;
+    const isHead = o => { o.geometry.computeBoundingBox(); return (o.geometry.boundingBox.min.y + o.geometry.boundingBox.max.y) / 2 > .42; };
+    const meshes = obj => { const out = []; obj.traverse(o => { if (o.isMesh) out.push(o); }); return out; };
+    if (C.head) {
+      donor = await open(tier(C.head));
+      for (const [obj, head] of [[root, true], [donor, false]]) for (const o of meshes(obj)) {
+        if (isHead(o) === head) { o.removeFromParent(); o.geometry.dispose(); }
+      }
+    }
     const clothes = [];
     if (!bodyOnly) for (const g of pieces) clothes.push(await open(tier(g.src)));
+    matchFlatSkin(root);
     look.weldSeams(THREE, root);
     look.markInset(THREE, root);
     look.patchTree(THREE, root, look.pieceUniforms(THREE), {base: true});
     const heels = bodyOnly ? 0 : fitFeet(root, clothes.filter((_, i) => pieces[i].slot === 'feet'));
     viewer.useBase(root, {meshLayers: baked ? {} : C.layers});
     pending.delete(root);
+    if (donor) {
+      look.weldSeams(THREE, donor);
+      look.markInset(THREE, donor);
+      viewer.putSlot('vl-head', donor, {defer: true});
+      look.patchTree(THREE, donor, look.pieceUniforms(THREE), {base: true});
+      pending.delete(donor);
+    }
     if (C === player && !baked) referenceRigs.set(player, viewer.base.rest);
     // Some swaps keep the same joints but weight the torso to a much coarser
     // set of bones. Transfer the player's finer weights in bind space without
@@ -428,16 +584,23 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
     for (const files of [C.scalp, face && {web: face}, strands]) {
       if (!files || !head) continue;
       try {
-        const src = tier(files), obj = await open(src);
+        // ViceLab: the viewer turns strand lines into flat wire ribbons as it opens a file; the preview keeps the lines
+        // so the strand renderer below draws them (and the colour and scalp steps can read them)
+        const src = tier(files), maker = viewer.hairMaker;
+        if (strandHair) viewer.hairMaker = () => false;
+        let obj;
+        try { obj = await open(src); } finally { viewer.hairMaker = maker; }
         if (files === C.scalp) {
           const remove = [];
           obj.traverse(o => { if (o.isLine && hair.slotOf(o) !== 'hair') remove.push(o); });
           for (const line of remove) { line.removeFromParent(); disposeTree(line); }
         }
+        if (files === strands && hairColour) colourHair(THREE, obj, hairColour);
+        if (files === strands && !C.scalp && !bodyOnly) tintScalp(THREE, [root, donor], obj);
         const shared = hair.sharedUniforms(THREE);
         viewer.renderer.getDrawingBufferSize(shared.sgRes.value);
         await hair.buildAll(THREE, obj, {shared, tier: hairTier || (src === files.hdp ? 'hdp' : src === files.hd ? 'hd' : 'web'),
-          phone: viewer.quality !== 'hd', msaa: viewer.quality !== 'simple'});
+          phone: bodyOnly && viewer.quality !== 'hd', msaa: viewer.quality !== 'simple', full: !!strandHair});
         signal.throwIfAborted();
         look.patchTree(THREE, obj, look.pieceUniforms(THREE), {shared, lod: hair.hairLod(THREE)});
         head.attach(obj);

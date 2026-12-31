@@ -1044,7 +1044,7 @@ html:has(.wdx-shell[data-wdx-full="true"]) { overflow: hidden; }
    "What do you want to change?", and its sheet (paBody): the characters as round initials (the game has no portraits of
    them in Save Garage), each in a colour of its own, a radio tile per character and one main action */
 .pa-card {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sg-space-4) var(--sg-space-5);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--sg-space-4) var(--sg-space-5);
   margin-block-end: var(--sg-space-4); padding: var(--sg-space-4) var(--sg-space-5); border-radius: var(--sg-radius-lg);
   border: 1px solid var(--sg-line-2); background: var(--sg-surface-1); box-shadow: var(--sg-elev-1);
 }

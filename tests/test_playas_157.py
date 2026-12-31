@@ -83,11 +83,10 @@ class Sheet(unittest.TestCase):
         cls.r = run_page()
 
     def test_card(self):
-        """The card names the confirmed looks before and after the save's looks are read, and is NPC swap's task card
-        (1.59.0, npcswap): its button opens that section."""
+        """The card is NPC swap's task card (1.59.0, npcswap): its button opens that section, before and after the save's
+        looks are read. ViceLab: no row of the confirmed looks' initials on it."""
         for html in (self.r['cardStatic'], self.r['card']):
-            names = re.findall(r'class="pa-face-n" data-no-i18n>([^<]+)<', html)
-            self.assertEqual(names, ['Mandy', 'Vicki', 'Sexyy Red', 'Valentina'])
+            self.assertNotIn('pa-face', html)
             self.assertIn('id="task-npcswap" data-act="tab" data-tab="npcswap"', html)
             self.assertIn('<span>NPC swap</span><span class="tag" data-count="npcswap"></span>', html)
             self.assertIn('Play as Mandy, Vicki and more', html)

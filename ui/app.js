@@ -11959,8 +11959,8 @@
     const from = clFroms({preset: p.id, ...Object.fromEntries(Object.entries(CL_FROM).map(([x, k]) => [k, pk[k] || (only(pk.parts, x) ? pk.preset : '')]))}, wanted);
     return Object.keys(from).length ? {preset: p.id, parts: wanted, ...from} : null;
   }
-  // ViceLab: every card shows its four buttons, and the ones the pick takes from that look are blue. A look picked with
-  // all it has is blue on Select alone; otherwise on each part it gives. Pressing a blue one takes it out again.
+  // ViceLab: every card shows its four buttons, and the ones the pick takes from that look are blue: each part it gives,
+  // and All with them when that is everything the look has. Pressing a blue one takes it out again.
   function clCardState(pk, p) {
     const main = !!pk?.preset && !pk.restore && pk.preset === p.id;
     const has = g => !!pk?.preset && !pk.restore && (pk[CL_FROM[g]] === p.id || (main && !!pk.parts?.includes(g) && !pk[CL_FROM[g]]));
@@ -11970,13 +11970,16 @@
   // the pick a press leaves: undefined = whatever cl-use does, null = nothing picked. g is '' for Select.
   function clCardNext(who, list, pk, p, g) {
     if (!pk?.preset || pk.preset === 'own' || pk.restore || !p) return undefined;
-    const {whole, has} = clCardState(pk, p), src = {};
+    const {has, whole} = clCardState(pk, p), src = {};
     for (const x of CL_PARTS) { const from = pk[CL_FROM[x]] || (pk.parts?.includes(x) ? pk.preset : ''); if (from) src[x] = from; }
     const out = () => { for (const x of CL_PARTS) if (src[x] === p.id) delete src[x]; };
-    const blue = g ? !whole && has(g) : whole;
-    if (blue) { if (g) delete src[g]; else out(); }                               // a blue button: out again
+    if (g === 'x') { out(); return clFromSources(who, pk, src); }                   // the card's ×: all it gave, out
+    const blue = g ? has(g) : whole;
+    if (blue) {                                                                   // a blue button: out again
+      if (g) delete src[g]; else out();
+      if (!CL_LOOK.some(x => src[x] === p.id)) out();                             // the clothes don't stay on their own
+    }
     else if (g) {                                                                 // that part from this look, the others stay
-      if (whole && pk.preset === p.id) out();                                     // from the whole look: that part alone
       src[g] = p.id;
       const mix = id => { const x = list.find(y => y.id === id); return !!x && !clWhole(x) && !x.rawworn; };
       for (const x of CL_PARTS) if (src[x] && src[x] !== p.id && !mix(src[x])) delete src[x];
@@ -11991,6 +11994,21 @@
     if (main !== pk.preset) return {preset: main, parts, ...froms};
     const {faceFrom: _f, hairFrom: _h, ...base} = pk;
     return {...base, parts, ...clMandyOption(who, pk, parts), ...froms};
+  }
+  // ViceLab: the look a part ('face' | 'hair' | 'body') comes from once pick p (with parts ps) is saved: edits go onto
+  // the save as downloaded (its look: c), so a part the pick doesn't change is that one's. A look's id, 'own' or c.now
+  function vlSource(list, c, p, ps, g) {
+    const look = p?.preset === 'own' ? null : p?.preset && list.find(x => x.id === p.preset);
+    if (look && p[CL_FROM[g]]) return p[CL_FROM[g]];
+    if (look && (clWhole(look) || (ps.includes(g) && clHasPart(look, g)))) return look.id;
+    return p?.restore || p?.preset === 'own' ? 'own' : c?.now || 'own';
+  }
+  // ViceLab: the body sliders a picked look's body brings, {slider id: kit}; null when the pick leaves the body alone
+  function clLookShape(R, who, pick) {
+    const look = pick?.preset && pick.preset !== 'own' ? (R?.presets?.[who] || []).find(p => p.id === pick.preset) : null;
+    if (!look || !(clWhole(look) || ((pick.parts || CL_PARTS).includes('body') && clHasPart(look, 'body')))) return null;
+    const kits = look.shapeKits || look.bodyKits || [];
+    return Object.fromEntries((R?.sliders || []).flatMap(x => { const o = x.opts?.find(y => kits.includes(y[1])); return o ? [[x.id, o[1]]] : []; }));
   }
   function clEdit(x) {
     const out = {};
@@ -12245,19 +12263,35 @@
       <p id="cl-marks-note-${who}" class="note cl-ownskin-note">${esc('Tick this if the skin looks sunburnt in the game. This face brings skin marks of its own, such as freckles, scars or shading, and on another skin they can turn it red. It fixed Bailey on a PS5. For this look it isn’t tested.')}</p>` : '';
     // ViceLab: the looks the face and the body come from, for skin-match.js, as saved now and as picked; edits go onto
     // the downloaded save, so a part neither one changes is the download's
-    const skinFrom = (p, ps, g) => {
-      const look = p?.preset === 'own' ? null : p?.preset && list.find(x => x.id === p.preset);
-      if (g === 'face' && look && p.faceFrom) return p.faceFrom;
-      if (look && (clWhole(look) || (ps.includes(g) && clHasPart(look, g)))) return (g === 'face' && p.faceFrom) || look.id;
-      return p?.restore || p?.preset === 'own' ? 'own' : c?.now || 'own';
-    };
+    const skinFrom = (p, ps, g) => vlSource(list, c, p, ps, g);
     const saved = clEdit(typeof slotOf === 'function' ? slotOf(S.slot)?.applied?.charLooks : null)[who];
     const toned = p => (p?.custom || []).some(e => e.part === 'skin') ? '1' : '';
     const skin = {face: skinFrom(pick, parts, 'face'), body: skinFrom(pick, parts, 'body'), toned: toned(pick),
       'now-face': skinFrom(saved, saved?.parts || CL_PARTS, 'face'), 'now-body': skinFrom(saved, saved?.parts || CL_PARTS, 'body'), 'now-toned': toned(saved),
-      unpicked: !picked && !pick?.restore ? '1' : '', none: picked ? '' : '1'};
-    const skinBox = Object.values(skin).includes('mixed') ? '' : `<div class="skin-match" data-skin-match data-who="${who}"${Object.entries(skin).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')} hidden></div>`;
-    return `${skinBox}<fieldset class="cl-parts"><legend>${esc('What to change')}</legend>${offered.map(p => `<label class="check">${box(p)}<span>${esc(partName(p))}</span>${covMark(p)}${fromMark(p)}</label>`).join('')}${picked && !whole && !clBody(picked) ? `<p class="note cl-nobody-note">${esc(CL_NOBODY[who])}</p>` : ''}${picked && S.tab === 'npcswap' && pick.preset !== 'own' && !whole && !(pick.hairFrom && pick.faceFrom) ? `<p class="note cl-hairmix-note">${esc(CL_HAIR_MIX)}</p>` : ''}${marks}${scars}${burn}${whyNote}${hairNote}${wholeNote}${clAddPiecesHtml(who, picked, pick, on)}${clOwnSkinHtml(who, list, pick, on)}${clRedrawHtml(who, list, pick, on)}<p class="note cl-pickups-note">${esc(CL_PICKUPS[who])}</p></fieldset>`;
+      unpicked: !pick?.preset && !pick?.restore ? '1' : '', none: picked ? '' : '1'};
+    // the table's names: who each part comes from ('' : the character's own look; 'mixed': the download's parts differ)
+    const fromName = (p, ps, g) => { const id = vlSource(list, c, p, ps, g); return id === 'own' ? '' : list.find(x => x.id === id)?.name || id; };
+    const names = Object.fromEntries(CL_LOOK.flatMap(g => [[`from-${g}`, fromName(pick, parts, g)], [`now-from-${g}`, fromName(saved, saved?.parts || CL_PARTS, g)]]));
+    const skinBox = Object.values(skin).includes('mixed') ? '' : `<div class="skin-match" data-skin-match data-who="${who}"${Object.entries({...skin, ...names}).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')} hidden></div>`;
+    // ViceLab: under the box, the cards of the looks that have an effect on the character: what the pick (or the save it
+    // goes onto) gives after saving, then what the save holds now and would lose
+    const after = g => vlSource(list, c, pick, parts, g), before = g => vlSource(list, c, saved, saved?.parts || CL_PARTS, g);
+    const uses = S.tab !== 'npcswap' ? [] : [...new Set([...CL_LOOK.map(after), ...CL_LOOK.map(before)])].map(id => list.find(p => p.id === id)).filter(Boolean);
+    // "Look now" on these cards as on the list's: by the save as last written (nsCard)
+    const s0 = uses.length ? slotOf(S.slot) : null, nowId = (s0 && clNowOf(s0, S.items[s0.file]?.charLooks, who)?.now) || c?.now;
+    const useCard = p => { const gives = CL_LOOK.filter(g => after(g) === p.id), had = gives.length ? gives : CL_LOOK.filter(g => before(g) === p.id);
+      const line = `<span class="vl-use"><span>${gives.length ? 'After saving' : 'Saved now'}</span>: ${had.map(g => `<span>${{face: 'Face', hair: 'Hair', body: 'Body'}[g]}</span>`).join(', ')}</span>`;
+      const taken = !!pick?.preset && !pick.restore && (pick.preset === p.id || Object.values(CL_FROM).some(k => pick[k] === p.id));
+      const x = taken ? `<button type="button" class="vl-x" data-act="ns-use" data-card="1" data-one="x" data-who="${who}" data-id="${esc(p.id)}" aria-label="${esc(T('Remove'))}: ${esc(p.name)}" ${wdExp() ? '' : 'disabled'}>×</button>` : '';
+      return nsCard(p, who, pick, nowId, wdExp(), gives).replace('<span class="ns-card-from">', () => `${line}<span class="ns-card-from">`)
+        .replace('<span class="ns-card-txt">', () => `${x}<span class="ns-card-txt">`); };
+    const using = uses.length ? `<section class="vl-using ns-cards"><h4 class="ns-group-h">${esc(who === 'jason' ? 'Looks used on Jason' : 'Looks used on Lucia')}</h4><ul class="ns-grid" role="list">${uses.map(useCard).join('')}</ul></section>` : '';
+    // ViceLab: in NPC swap the face, hair and body are picked on the cards, so only the clothes keep a box; what a box
+    // said about a picked part's coverage stays as a line
+    const cards = S.tab === 'npcswap';
+    const boxes = cards ? offered.filter(p => p === 'outfit') : offered;
+    const covLines = !cards ? '' : CL_LOOK.filter(g => from(g) && covMark(g)).map(g => `<p class="vl-keep vl-cov"><span>${esc(partName(g))}</span> ${covMark(g)}</p>`).join('');
+    return `<div class="vl-look-top">${skinBox}<fieldset class="cl-parts"><legend>${esc('What to change')}</legend>${covLines}${boxes.map(p => `<label class="check">${box(p)}<span>${esc(partName(p))}</span>${covMark(p)}${fromMark(p)}</label>`).join('')}${picked && !whole && !clBody(picked) ? `<p class="note cl-nobody-note">${esc(CL_NOBODY[who])}</p>` : ''}${picked && S.tab === 'npcswap' && pick.preset !== 'own' && !whole && !(pick.hairFrom && pick.faceFrom) ? `<p class="note cl-hairmix-note">${esc(CL_HAIR_MIX)}</p>` : ''}${marks}${scars}${burn}${whyNote}${hairNote}${wholeNote}${clAddPiecesHtml(who, picked, pick, on)}${clOwnSkinHtml(who, list, pick, on)}${clRedrawHtml(who, list, pick, on)}<p class="note cl-pickups-note">${esc(CL_PICKUPS[who])}</p><details class="vl-more" data-keep="vl-look-more"><summary>${esc('Details')}</summary></details></fieldset></div>${using}`;
   }
   // why a picked look's clothes part is off (kodakoutfit): every generated look's outfit holds pieces only NPCs wear
   // (charlooks.npc_only, 'npcOnly' > 0 for all of them), and the part is only offered where a working save shows how
@@ -12601,9 +12635,10 @@
     // body the save holds now, so the sliders and the 3D preview (b3dRegions reads these live DOM values) show the
     // plain build the reset will produce. Picking a shape still stages over the save as before; no reset, no change.
     const resetting = pick?.resetShape === true;
+    const looks = restoring ? null : clLookShape(R, who, pick);   // ViceLab: a picked body's own values
     let grp = '';
     const rows = !open ? '' : SL.map(x => {
-      const staged = x.id in sh, kit = staged ? sh[x.id] : resetting ? '' : has[x.id] || '', i = x.opts.findIndex(o => o[1] === kit), zero = Math.max(0, x.opts.findIndex(o => o[0] === 0));
+      const staged = x.id in sh, kit = staged ? sh[x.id] : resetting ? '' : has[x.id] && !looks ? has[x.id] : looks?.[x.id] || '', i = x.opts.findIndex(o => o[1] === kit), zero = Math.max(0, x.opts.findIndex(o => o[0] === 0));
       // the name in the language as one key ("Muscle: back"; a lone "back" would be another text's), split for the row
       const [g, part] = x.name.split(': '), tn = T(x.name), [tg, tp] = tn !== x.name && tn.split(': ').length === 2 ? tn.split(': ').map(y => y.trim()) : [T(g), part];
       const gkey = `slg-${who}-${String(g).toLowerCase().replace(/\W+/g, '-')}`;
@@ -12613,7 +12648,7 @@
           : `<div class="cl-sl-g" data-no-i18n>${esc(tg)}</div>`)
         : '';
       grp = g;
-      const val = i >= 0 ? clAmt(x.opts[i][0]) : staged ? T('taken out') : '·', note = staged ? '' : i >= 0 ? T('in the save') : '';
+      const val = i >= 0 ? clAmt(x.opts[i][0]) : staged ? T('taken out') : '·', note = staged ? '' : i >= 0 ? T(looks ? 'from the look' : 'in the save') : '';
       const nm = /^control [0-9a-f]{8}$/.test(part || '') ? `${esc(T('Control'))} ${esc(part.slice(8))}` : esc(tp || tg);   // a control the game doesn't name: its code
       const en = clSlHelp(x), help = en ? esc(T(en)) : '', hid = `cl-sl-d-${who}-${x.id}`;   // what it changes (slidehelp)
       return `${head}<div class="cl-sl${staged ? ' is-on' : ''}"><label for="cl-sl-${who}-${x.id}" data-no-i18n${help ? ` title="${help}"` : ''}>${nm}</label>
@@ -12671,6 +12706,7 @@
     if (el.closest?.('.ns-sliders-table')) {
       // Update in place inside Character & Body Studio so dragging never snaps back or jumps scroll.
       el.closest('.cl-sl')?.classList.add('is-on');
+      const from = el.closest('.cl-sl')?.querySelector('.cl-sl-n'); if (from) from.textContent = '';
       renderPending(); renderCounts(); dkSchedule();
       if (NSP.instance) void nsPreviewMount();
       return;
@@ -12887,7 +12923,7 @@
       if (c.now === 'own' && c.own && !Object.keys(c.shape || {}).length) clKeep(s.file, who, c.own);          // the own look (with the worn record and its pointers), kept before the first look is written
       const p = (R.presets?.[who] || []).find(x => x.id === b.dataset.id);
       const card = !!S.wd.clCard; delete S.wd.clCard;
-      if (card && !b.dataset.one) delete S.wd.clParts?.[who];                             // ViceLab: Select on a card is the whole look
+      if (card && !b.dataset.one) delete S.wd.clParts?.[who];                             // ViceLab: All on a card is the whole look
       const next = card ? clCardNext(who, R.presets?.[who] || [], clEdit(d.charLooks)[who], p, b.dataset.one || '') : undefined;
       const wanted = clPartsFor(p, S.wd.clParts?.[who] || CL_PARTS) || [...CL_LOOK], both = next === undefined ? clCombine(who, R.presets?.[who] || [], clEdit(d.charLooks)[who], p, wanted, b.dataset.one) : null;
       if (S.wd.clHad) delete S.wd.clHad[who];
@@ -12953,7 +12989,7 @@
       d.charLooks = clEdit(d.charLooks);
       if (v) d.charLooks[who] = v; else delete d.charLooks[who];
       if (!clCount(d.charLooks)) delete d.charLooks;
-      if (a === 'cl-ah-add' && !b.ahEntries) toast(T(b.ahMakeup ? 'Make-up picked. It is written when you save.' : b.ahTone ? 'Skin tone picked. It is written when you save.' : 'Custom hash added. It is written when you save.'), 'ok');
+      if (a === 'cl-ah-add' && !b.ahEntries) toast(T(b.ahMakeup ? 'Make-up picked. It is written when you save.' : b.ahTone ? 'Skin tone picked. It is written when you save.' : b.ahHair ? 'Hair colour picked. It is written when you save.' : 'Custom hash added. It is written when you save.'), 'ok');
     }
     else if (a === 'cl-outfit') {                 // the character's outfit, into a free slot through the Outfit editor
       if (!wdExp()) return;
@@ -13179,15 +13215,36 @@
     const of = l => (l || []).find(e => e.part === 'skin'), mine = of(pick?.custom), saved = of(clEdit(s.applied?.charLooks)[who]?.custom);
     const now = mine || saved, i = (pick?.custom || []).indexOf(mine), own = TONE_OWN[who];
     const bg = k => tones.find(t => t[0] === k)?.[1];
-    const btn = ([k, rgb], n) => `<button type="button" class="ns-tone${k === own ? ' is-own' : ''}" style="--tone:#${rgb}" data-act="ns-tone" data-who="${who}" data-kit="${k}" aria-pressed="${now?.hash === k}" aria-label="${esc(T(`Skin tone ${n + 1} of ${tones.length}, lightest first`))}${k === own ? ', ' + esc(T(TONE_OWN_SAY[who])) : ''}" ${on ? '' : 'disabled'}></button>`;
+    const btn = ([k, rgb], n) => `<button type="button" class="ns-tone${k === own ? ' is-own' : ''}" style="--tone:#${rgb}" data-act="ns-tone" data-who="${who}" data-kit="${k}" data-hex="#${rgb.toUpperCase()}" aria-pressed="${now?.hash === k}" aria-label="${esc(T(`Skin tone ${n + 1} of ${tones.length}, lightest first`))}${k === own ? ', ' + esc(T(TONE_OWN_SAY[who])) : ''}" ${on ? '' : 'disabled'}></button>`;
     return `<details class="group ns-hash ns-fold ns-tones" id="ns-tone-box" data-keep="nsToneFold" ${now || S.keep.nsToneFold ? 'open' : ''}><summary class="ns-fold-h"><span class="icon" aria-hidden="true">${ic('chevron-down')}</span><h3 id="ns-tone-h">${esc('Skin tone')}</h3>${riskTag('experimental')}</summary>
         <div class="ns-fold-body"><p class="note">${esc(TONE_NOTE[who])}</p>
         ${on ? '' : `<p class="note">${esc('Turn on Experimental options at the top of this page first.')}</p>`}
+        <div class="row ns-tone-pair" data-who="${who}" data-tone="${now && bg(now.hash) ? '#' + bg(now.hash).toUpperCase() : ''}" hidden></div>
+        <p class="note ns-near-h" hidden>${esc('Tones closest to the face’s colour')}</p>
+        <div class="ns-tone-near" data-who="${who}" hidden></div>
         <div class="ns-tone-grid" role="group" aria-labelledby="ns-tone-h">${tones.map(btn).join('')}</div>
         ${tones.some(t => t[0] === own) ? `<p class="note ns-tone-own"><span class="ns-tone-dot" aria-hidden="true"></span><span>${esc(TONE_OWN_SAY[who])}</span></p>` : ''}
         ${now ? `<div class="row ns-tone-now" role="status">${bg(now.hash) ? `<span class="ns-tone-chip" style="--tone:#${bg(now.hash)}" aria-hidden="true"></span>` : ''}<span>${esc(mine ? 'Picked, written when you save' : 'In the save')}</span>
           ${mine ? `<button type="button" class="btn small quiet" data-act="ns-ah-x" data-who="${who}" data-i="${i}" ${on ? '' : 'disabled'}>${esc('Remove')}</button>` : ''}</div>` : ''}
         <p class="note">${esc(TONE_FACE)}</p><p class="note">${esc(TONE_ORDER)}</p></div></details>`;
+  }
+  // ViceLab: the game's hair colours as squares under the skin tones (engine charlooks hair_colours): a custom hash,
+  // part 'haircolour', in place of the one the hair has
+  function nsHairHtml(s, who, R, pick, on) {
+    const list = (R?.hairColours?.[who] || []).filter(x => ahHex(x[0]));
+    if (!list.length) return '';
+    const of = l => (l || []).find(e => e.part === 'haircolour'), mine = of(pick?.custom), saved = of(clEdit(s.applied?.charLooks)[who]?.custom);
+    const now = mine || saved, i = (pick?.custom || []).indexOf(mine), cur = list.find(x => x[0] === now?.hash);
+    const fill = x => x[3] ? `linear-gradient(135deg, ${x[2]} 0 60%, ${x[3]} 60%)` : x[2];
+    const btn = x => `<button type="button" class="ns-hairc" style="--tone:${fill(x)}" data-act="ns-haircolour" data-who="${who}" data-kit="${x[0]}" data-hex="${esc(x[1])}" aria-pressed="${now?.hash === x[0]}" aria-label="${esc(x[1])}" ${on ? '' : 'disabled'}></button>`;
+    const group = (label, rows) => rows.length ? `<p class="note ns-hairc-h">${esc(label)} <span data-no-i18n>${nf.format(rows.length)}</span></p><div class="ns-hairc-grid" role="group" aria-label="${esc(T(label))}">${rows.map(btn).join('')}</div>` : '';
+    return `<details class="group ns-hash ns-fold ns-tones" id="ns-hairc-box" data-keep="nsHairFold" ${S.keep.nsHairFold === false ? '' : 'open'}><summary class="ns-fold-h"><span class="icon" aria-hidden="true">${ic('chevron-down')}</span><h3>${esc('Hair colour')}</h3>${riskTag('experimental')}</summary>
+        <div class="ns-fold-body"><p class="note">${esc('The game’s own hair colours. The squares are close to the game’s colours, not exact.')}</p>
+        ${on ? '' : `<p class="note">${esc('Turn on Experimental options at the top of this page first.')}</p>`}
+        ${group('Barber colours', list.filter(x => x[4] === 'barber'))}
+        ${group('Colours other characters wear', list.filter(x => x[4] !== 'barber'))}
+        ${now ? `<div class="row ns-tone-now" role="status">${cur ? `<span class="ns-tone-chip" style="--tone:${fill(cur)}" aria-hidden="true"></span><span data-no-i18n>${esc(cur[1])}</span>` : ''}<span>${esc(mine ? 'Picked, written when you save' : 'In the save')}</span>
+          ${mine ? `<button type="button" class="btn small quiet" data-act="ns-ah-x" data-who="${who}" data-i="${i}" ${on ? '' : 'disabled'}>${esc('Remove')}</button>` : ''}</div>` : ''}</div></details>`;
   }
   const TONE_OWN = {lucia: '6e06857a', jason: '55a08b23'};
   const TONE_OWN_SAY = {lucia: 'Lucia’s own skin tone', jason: 'Jason’s own skin tone'};
@@ -13321,13 +13378,12 @@
     const lines = [line('lucia'), line('jason')].filter(Boolean);
     return lines.join(Object.values(all).some(clOnePart) ? ' · ' : ' ');
   }
-  // the card on the Edit step's main view: who is on offer, one button to NPC swap, and what is picked
+  // the card on the Edit step's main view: one button to NPC swap, and what is picked (ViceLab: no row of round initials)
   function paCard(s) {
     const items = S.items[s.file], list = items?.charLooks?.characters ? paList(s.file).map(p => [p.id, p.name]) : PA_LOOKS;
     if (!list.length) return '';
     const picked = paPicked(s.file);
     return `<section class="pa-card${picked ? ' is-on' : ''}" aria-labelledby="pa-card-h">
-        <ul class="pa-faces" role="list" aria-label="${esc(T('Characters you can play as'))}">${list.map(([id, name]) => `<li class="pa-face">${paAv(id, name)}<span class="pa-face-n" data-no-i18n>${esc(name)}</span></li>`).join('')}</ul>
         <div class="pa-card-txt"><p class="pa-card-k">${ic('user')}<span>NPC swap</span><span class="tag" data-count="npcswap"></span></p><h3 class="pa-card-h" id="pa-card-h"><span>Play as Mandy, Vicki and more</span>${expMark()}</h3>
           <p class="pa-card-d" id="pa-card-d">Give Lucia or Jason another character’s face, hair and body: Mandy, Vicki and the game’s other people. Keep a backup of your save.</p>
           ${picked ? `<p class="pa-card-s">${ic('check')}<span>${esc(picked)}</span></p>` : ''}</div>
@@ -13773,17 +13829,21 @@
     return miss.join('');
   }
   // one look as a card: its initial, name, where it comes from, its status and its four pick buttons
-  function nsCard(p, who, pick, nowId, on) {
+  function nsCard(p, who, pick, nowId, on, kept = null) {
     const picked = pick?.preset === p.id, st = clStatus(p), gives = Object.keys(CL_FROM).filter(g => pick?.[CL_FROM[g]] === p.id);
     // ViceLab: the whole look and each part, always all four; blue = what the pick takes from this look (clCardState)
     const state = clCardState(pick, p), gen = !clWhole(p) && !p.rawworn, can = g => gen && clHasPart(p, g) && p.coverage?.parts?.[g] !== 'none' && (g !== 'body' || clBody(p));
-    const press = (g, label) => { const blue = g ? !state.whole && state.has(g) : state.whole, ok = on && (blue || !g || can(g));
+    // kept (the looks in use, under the box): the parts this look still gives after saving. One the pick didn't take is the
+    // save's own: an outline, not filled, and pressing it does nothing (another look's takes its place). All never is
+    const held = g => !!g && !!kept?.includes(g) && !state.has(g);
+    const press = (g, label) => { const blue = g ? state.has(g) : state.whole, ok = on && (blue || !g || can(g));
+      if (held(g)) return `<button type="button" class="btn small quiet vl-held" aria-disabled="true" title="${esc(T('Already in the save'))}" aria-label="${esc(T(label))}: ${esc(p.name)}. ${esc(T('Already in the save'))}">${esc(label)}</button>`;
       return `<button type="button" class="btn small ${blue ? 'primary' : 'quiet'}" data-act="ns-use" data-card="1"${g ? ` data-one="${g}"` : ''} data-who="${who}" data-id="${esc(p.id)}" aria-pressed="${blue}" aria-label="${esc(T(label))}: ${esc(p.name)}" ${ok ? '' : 'disabled'}>${esc(label)}</button>`; };
     const from1 = p.custom ? '' : NPL.label(clGroup(p));                      // 1.70.0: where the person is from
     const pc = st === 'players' && (p.playerConfirmed.platform || p.playerConfirmed.note)
       ? `<span class="ns-card-pc" data-no-i18n>${esc([p.playerConfirmed.platform, p.playerConfirmed.note && T(p.playerConfirmed.note)].filter(Boolean).join(': '))}</span>` : '';
-    const act = press('', 'Select') + press('face', 'Face') + press('hair', 'Hair') + press('body', 'Body and skin');
-    return `<li class="ns-card is-${st}${picked || gives.length ? ' is-picked' : ''}" data-nsid="${esc(p.id)}">${npcfFace(p, paAv(p.id, p.name))}
+    const act = press('', 'All') + press('face', 'Face') + press('hair', 'Hair') + press('body', 'Body and skin');
+    return `<li class="ns-card is-${st}${picked || gives.length || kept?.length ? ' is-picked' : ''}" data-nsid="${esc(p.id)}">${npcfFace(p, paAv(p.id, p.name))}
         <span class="ns-card-txt"><b class="ns-card-n" data-no-i18n>${esc(p.name)}</b>${nowId === p.id ? ` <span class="ns-card-now">${esc('Look now')}</span>` : ''}
           ${from1 ? `<span class="ns-card-place">${esc(from1)}</span>` : ''}<span class="ns-card-from">${nsFrom(p, who)}</span><span class="ns-card-tag">${CL_TAG[st](p)}</span>${pc}${clSkinU(p) ? `<span class="ns-card-skin">${esc(CL_SKIN)}</span>` : ''}${clNote(p) ? `<span class="ns-card-note">${esc(clNote(p))}</span>` : ''}${nsCov(p)}</span>
         <span class="ns-card-act">${act}</span></li>`;
@@ -14001,7 +14061,7 @@
         <div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p><p class="cl-revert">${esc(CL_REVERT_NOTE)}</p><p>${esc(CL_REVERT_FIX)}</p></div></section>${nsPierceHtml(s, who, pick, on)}${nsNailsHtml(s, who, R, pick, on)}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
     // 1.59.1: the body sliders (Character looks' own block and actions) in the play-as hub too; 1.62.0: in Body sliders,
     // their own section, with a link here where they were (bsLink)
-    const toneHtml = nsToneHtml(s, who, R, pick, on);
+    const toneHtml = nsToneHtml(s, who, R, pick, on) + nsHairHtml(s, who, R, pick, on);
     const slidersHtml = (R.sliders?.length || toneHtml) ? `<section class="ns-sliders-table" aria-label="Body sliders">${toneHtml}${R.sliders?.length ? clSliders(s, who, R, c, pick, on || !!pick, true) : ''}</section>` : '';
     return `<div class="ns-workspace">
       <div class="ns-who-top">${whoHtml}</div>
@@ -14017,7 +14077,7 @@
     const slot = main.querySelector('[data-ns-preview]');
     if (!slot) { NSP.instance?.dispose(); NSP.instance = null; return; }
     if (!NSP.module) {
-      if (!NSP.run) NSP.run = Promise.all([import('./npc-preview.js' + m3dVer() + '&vl=perf1'), import('./wardrobe/viewer-npc.js' + m3dVer() + '&vl=perf1')])
+      if (!NSP.run) NSP.run = Promise.all([import('./npc-preview.js' + m3dVer() + '&vl=mixh'), import('./wardrobe/viewer-npc.js' + m3dVer() + '&vl=perf1')])
         .then(([preview, models]) => { NSP.module = {preview, models}; })
         .catch(() => { const el = main.querySelector('[data-ns-preview]'); if (el) el.textContent = T('Preview could not load. Reload to try again.'); })
         .finally(() => { NSP.run = null; if (NSP.module) nsPreviewMount(); });
@@ -14036,6 +14096,11 @@
     const toneList = (Array.isArray(R?.tones) ? R.tones : []).filter(t => Array.isArray(t) && t[0] && t[1]);
     const skinEntry = (pick?.custom || []).find(e => e.part === 'skin') || (clEdit(s.applied?.charLooks)[who]?.custom || []).find(e => e.part === 'skin');
     const skinHex = skinEntry ? (toneList.find(t => t[0] === skinEntry.hash)?.[1] || '') : '';
+    // ViceLab: the hair's colour: the one picked, else the hair colour kit of the look that gives the hair
+    const hairPick = (pick?.custom || []).find(e => e.part === 'haircolour') || (clEdit(s.applied?.charLooks)[who]?.custom || []).find(e => e.part === 'haircolour');
+    const hairRow = hairPick && (R?.hairColours?.[who] || []).find(x => x[0] === hairPick.hash);
+    const hairFrom = vlSource(R?.presets?.[who] || [], saved, pick, pick?.parts || CL_PARTS, 'hair');
+    const hairColour = hairRow ? [hairRow[2], hairRow[3]] : (R?.presets?.[who] || []).find(p => p.id === hairFrom)?.hairColour || null;
     const choice = {who, id: code ? code.id || '' : look?.id || '', name: code ? code.name : swapped ? model.name : preset?.name || whoName(who),
       codePreview: !!code, codeModel: preset?.previewModel || (preset?.custom ? preset.model : ''), sourceLook: preset?.sourceLook,
       kitCounts: preset?.kitCounts || null, bodyKitCount: preset?.bodyKits?.length || 0, problem: code?.problem,
@@ -14043,11 +14108,27 @@
       face: preset?.model ? npcfUrl(preset.model) : '', base: w3dChar(who),
       assets: S.models3d?.assets,
       skinTone: skinHex ? '#' + skinHex : '',
+      hairColour,
       shape: NSP.module.preview.shapeAmounts(R?.sliders, saved?.shape, code ? {shape: codeShape} : livePick),
       pieces: (draftOf(s.file).npcDress?.[who]?.kits?.map(k => k[0]) || oeChar(s.file, who)?.current?.kits?.map(k => k.id) || [])
         .map(id => w3dItem(who, id)).filter(g => g?.src?.web && !g.hair),
       fallback: B3D_PLAIN[who].map(id => w3dItem(who, id)).filter(Boolean)};
-    if (!NSP.instance) NSP.instance = NSP.module.preview.create({loadViewer: m3dModule, loadBody: () => import('./body-preview.js' + m3dVer() + '&vl=perf1'), loadStances: () => import('./wardrobe/viewer-stances.js' + m3dVer()), escape: esc, translate: T,
+    // ViceLab: a pick of some parts only: the preview puts together the body, the face and the hair from their own
+    // looks (a look's model is a whole person, so picking a body alone showed that person's face too)
+    // With no look picked too: taking a pick out brings the download's back, whatever the last save wrote
+    if (!code && !swapped) {
+      const list = R?.presets?.[who] || [], now = R?.characters?.[who], parts = pick?.parts || CL_PARTS;
+      const spec = g => {
+        const id = vlSource(list, now, pick, parts, g), p = list.find(x => x.id === id);
+        return id === 'own' || p ? {id, codeModel: p?.previewModel || p?.model || '', sourceLook: p?.sourceLook} : null;   // null: a mix
+      };
+      choice.mix = {body: spec('body'), face: spec('face'), hair: spec('hair')};
+      // and the body's shape as it would be saved: a picked body's own, else the download's (sliders staged go on top)
+      const kits = clLookShape(R, who, pick)
+        || (vlSource(list, now, pick, parts, 'body') === 'own' && now?.now !== 'own' ? {} : now?.shape || saved?.shape);
+      choice.shape = NSP.module.preview.shapeAmounts(R?.sliders, kits, livePick);
+    }
+    if (!NSP.instance) NSP.instance = NSP.module.preview.create({loadViewer: m3dModule, loadBody: () => import('./body-preview.js' + m3dVer() + '&vl=mixh'), loadStances: () => import('./wardrobe/viewer-stances.js' + m3dVer()), escape: esc, translate: T,
       loadIndex: async signal => {
         if (!S.models3d) await m3dLoad();
         const a = S.models3d?.assets, base = a?.base;
@@ -14188,6 +14269,13 @@
       if (!wdExp() || !ahHex(kit)) return;
       await onCharLooks('cl-ah-add', {dataset: {who}, ahEntry: {part: 'skin', hash: kit}, ahTone: true});
       $(`[data-act="ns-tone"][data-kit="${CSS.escape(kit)}"]`)?.focus({preventScroll: true});
+      return;
+    }
+    if (a === 'ns-haircolour') {                     // ViceLab: a hair colour by its square (nsHairHtml)
+      const kit = b.dataset.kit;
+      if (!wdExp() || !ahHex(kit)) return;
+      await onCharLooks('cl-ah-add', {dataset: {who}, ahEntry: {part: 'haircolour', hash: kit}, ahHair: true});
+      $(`[data-act="ns-haircolour"][data-kit="${CSS.escape(kit)}"]`)?.focus({preventScroll: true});
       return;
     }
     if (a === 'ns-nails-add') {                      // 1.70.0: another character's nails (nsNailsHtml)
