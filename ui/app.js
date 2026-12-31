@@ -32906,6 +32906,8 @@
     const people = PEOPLE.map(([name, where, what]) => `<li><b data-no-i18n>${esc(name)}</b>${where ? ` <span>${where}</span>` : ''}<span class="what">${what}</span></li>`).join('');
     return `${sideBack(S.state)}
       <section class="title-card"><h1>Credits</h1>
+        <p data-no-i18n>ViceLab is a modified, unofficial version of Save Garage. NotHGM does not make, check or support it.</p>
+        <p data-no-i18n>Based on Save Garage by NotHGM (<a href="https://github.com/NotHGM/save-garage" target="_blank" rel="noopener noreferrer">https://github.com/NotHGM/save-garage</a>). Support the original: <a href="https://savegarage.dev/support" target="_blank" rel="noopener noreferrer">https://savegarage.dev/support</a></p>
         <p>Save Garage builds on the work of the projects and people below.</p>
         <p class="note">Come say hello in the Save Garage community: <a href="${esc(dcInvite())}" data-sg-discord target="_blank" rel="noopener noreferrer">${esc('Join our Discord')}</a></p></section>
       <div class="credits">
