@@ -560,5 +560,13 @@
   "Changes from saved": "ต่างจากที่บันทึกไว้",
   "No look is picked. Saving now brings back the look in the downloaded save.": "ยังไม่ได้เลือกลุค ถ้าบันทึกตอนนี้จะกลับไปเป็นลุคในไฟล์ที่ดาวน์โหลดมา",
   "The chosen skin tone is not included in this check.": "การเทียบนี้ไม่รวมโทนสีผิวที่เลือกไว้",
-  "from the body above": "จากสีตัวด้านบน"
+  "from the body above": "จากสีตัวด้านบน",
+  "Loading a 3D close-up…": "กำลังโหลดภาพ 3D ระยะใกล้…",
+  "3D close-up. The game’s own lighting differs.": "ภาพ 3D ระยะใกล้ แสงในเกมจะต่างจากนี้",
+  "Only the body and skin": "เฉพาะหุ่นและผิว",
+  "Face and body come from different looks. In the game the skin tone may follow the face, not the body colour shown here.": "หน้ากับหุ่นมาจากคนละลุค ในเกมสีผิวอาจตามหน้า ไม่ตรงกับสีตัวที่แสดงตรงนี้",
+  "Matching body": "สีเข้ากับตัว",
+  "Drag to turn": "ลากเพื่อหมุน",
+  "Want somebody else’s face or hair with this look? Find them in the list and press Face or Hair.": "อยากได้หน้าหรือผมของคนอื่นกับลุคนี้? หาคนนั้นในรายการแล้วกด ใบหน้า หรือ ทรงผม",
+  "No 3D face for this look: body shape only. Drag to turn.": "ลุคนี้ไม่มีใบหน้า 3 มิติ แสดงเฉพาะรูปร่าง ลากเพื่อหมุน"
 }

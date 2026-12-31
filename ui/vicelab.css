@@ -74,3 +74,18 @@
 .ns-card .skin-card { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; font-size: var(--sg-text-small, .85rem); }
 .skin-card .skin-dot { width: .85rem; height: .85rem; }
 .skin-card .skin-chip { gap: .3rem; }
+
+/* the card's bigger face picture: a 3D close-up (face-live.js) */
+.npcf .npcf-big { inline-size: 18rem; }
+.npcf .npcf-big.is-up { inset-block-start: auto; inset-block-end: 0; }    /* near the bottom bar */
+.npcf-big .npcf-live { display: block; font-size: .75rem; opacity: .75; text-align: center; }
+
+/* the small figure of a look's body (body-thumbs.js): drag to turn */
+.ns-page .ns-card.has-fig { position: relative; padding-inline-end: 5.4rem; }
+.ns-card .body-fig { position: absolute; inset-inline-end: .4rem; inset-block-start: .4rem; inline-size: 4.6rem; block-size: 10.7rem; cursor: grab; touch-action: pan-y; user-select: none; }
+.ns-card .body-fig:active { cursor: grabbing; }
+/* What to change: whose face, hair or body a ticked part takes */
+.cl-parts .cl-part-from { font-weight: 600; font-size: .85em; color: #7fc4ff; }
+/* a card with a figure is tall enough for it, and a letter avatar stays beside the name */
+.ns-page .ns-card.has-fig { min-block-size: 11.5rem; }
+.ns-page .ns-card > .pa-av { grid-row: 1; align-self: start; }

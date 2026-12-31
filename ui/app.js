@@ -11959,6 +11959,39 @@
     const from = clFroms({preset: p.id, ...Object.fromEntries(Object.entries(CL_FROM).map(([x, k]) => [k, pk[k] || (only(pk.parts, x) ? pk.preset : '')]))}, wanted);
     return Object.keys(from).length ? {preset: p.id, parts: wanted, ...from} : null;
   }
+  // ViceLab: every card shows its four buttons, and the ones the pick takes from that look are blue. A look picked with
+  // all it has is blue on Select alone; otherwise on each part it gives. Pressing a blue one takes it out again.
+  function clCardState(pk, p) {
+    const main = !!pk?.preset && !pk.restore && pk.preset === p.id;
+    const has = g => !!pk?.preset && !pk.restore && (pk[CL_FROM[g]] === p.id || (main && !!pk.parts?.includes(g) && !pk[CL_FROM[g]]));
+    const mine = CL_LOOK.filter(g => clHasPart(p, g) && p.coverage?.parts?.[g] !== 'none' && (g !== 'body' || clBody(p)));
+    return {whole: main && mine.every(has), has};
+  }
+  // the pick a press leaves: undefined = whatever cl-use does, null = nothing picked. g is '' for Select.
+  function clCardNext(who, list, pk, p, g) {
+    if (!pk?.preset || pk.preset === 'own' || pk.restore || !p) return undefined;
+    const {whole, has} = clCardState(pk, p), src = {};
+    for (const x of CL_PARTS) { const from = pk[CL_FROM[x]] || (pk.parts?.includes(x) ? pk.preset : ''); if (from) src[x] = from; }
+    const out = () => { for (const x of CL_PARTS) if (src[x] === p.id) delete src[x]; };
+    const blue = g ? !whole && has(g) : whole;
+    if (blue) { if (g) delete src[g]; else out(); }                               // a blue button: out again
+    else if (g) {                                                                 // that part from this look, the others stay
+      if (whole && pk.preset === p.id) out();                                     // from the whole look: that part alone
+      src[g] = p.id;
+      const mix = id => { const x = list.find(y => y.id === id); return !!x && !clWhole(x) && !x.rawworn; };
+      for (const x of CL_PARTS) if (src[x] && src[x] !== p.id && !mix(src[x])) delete src[x];
+    } else return undefined;                                                      // Select: as cl-use does it
+    return clFromSources(who, pk, src);
+  }
+  function clFromSources(who, pk, src) {
+    // the body is always the main look's own; else the main stays while it still gives something
+    const main = src.body || (Object.values(src).includes(pk.preset) ? pk.preset : src.face || src.hair);
+    if (!main) return null;
+    const parts = CL_PARTS.filter(x => src[x] === main), froms = clFroms({preset: main, faceFrom: src.face, hairFrom: src.hair}, parts);
+    if (main !== pk.preset) return {preset: main, parts, ...froms};
+    const {faceFrom: _f, hairFrom: _h, ...base} = pk;
+    return {...base, parts, ...clMandyOption(who, pk, parts), ...froms};
+  }
   function clEdit(x) {
     const out = {};
     for (const who of ['lucia', 'jason']) {
@@ -12166,9 +12199,14 @@
     // 1.69.0 (kh3ros., Discord: "the body doesnt change", a face and hair look with Body and skin shown ticked): a part
     // the picked look hasn't got is off, not ticked, and says so
     const lacks = g => !!picked && g !== 'outfit' && !whole && !clHasPart(picked, g);
+    // ViceLab: in NPC swap the boxes show what the cards below picked, and from whom (also a second look's face or hair)
+    const npc = S.tab === 'npcswap' && !pick?.restore && pick?.preset !== 'own';
+    const from = g => !npc || !pick?.preset ? '' : pick[CL_FROM[g]] || (pick.parts?.includes(g) && !lacks(g) ? pick.preset : '');
+    const fromMark = g => { const x = from(g) && list.find(p => p.id === from(g)); return x ? `<b class="cl-part-from" data-no-i18n>${esc(x.name)}</b>` : ''; };
     const covMark = g => {
-      if (lacks(g)) return `<span class="cl-part-cov">${esc(CL_PART_NONE)}</span>`;
-      const st = cov && g !== 'outfit' ? cov[g] : null;
+      const other = from(g) && from(g) !== pick.preset ? list.find(p => p.id === from(g)) : null;
+      if (lacks(g) && !other) return `<span class="cl-part-cov">${esc(CL_PART_NONE)}</span>`;
+      const marks = other ? other.coverage?.parts : cov, st = marks && g !== 'outfit' ? marks[g] : null;
       return !st || st === 'full' ? '' : `<span class="cl-part-cov is-miss">${sign('caution')}<span>${esc(st === 'none' ? (g === 'hair' ? CL_PART_COV_BALD : CL_PART_COV_NONE) : CL_PART_COV_PART)}</span></span>`;
     };
     const plain = pick?.preset && !clCw(picked) && !clPieces(picked);   // a pick that isn't one: no clothes part
@@ -12186,7 +12224,7 @@
     const why = offered.includes('outfit') ? (wears ? CL_WEARS : plain ? CL_OUTFIT_WHY[picked?.outfit ? who : 'none'] : clPieces(picked) && picked.pieces.rest) : '';
     const whyId = `cl-outfit-why-${who}`, whyOff = !!why && !!plain;
     const whyNote = why ? `<p class="note cl-outfit-why" id="${whyId}">${esc(why)}${wears ? ` <button type="button" class="link" data-act="ns-wear-go" data-who="${who}">${esc('Show its clothes')}</button>` : picked?.outfit || clPieces(picked) ? ` <button type="button" class="link" data-act="ns-dress" data-who="${who}">${esc('Open the Outfit editor')}</button>` : ''}</p>` : '';
-    const box = p => `<input type="checkbox" data-cl-part="${p}" data-who="${who}" ${(parts.includes(p) && !lacks(p)) || whole ? 'checked' : ''} ${on && !(p === 'outfit' && plain) && !whole && (!picked || clHasPart(picked, p)) ? '' : 'disabled'}${p === 'outfit' && why ? ` aria-describedby="${whyId}"${whyOff ? ` title="${esc(T(why))}"` : ''}` : ''}>`;
+    const box = p => `<input type="checkbox" data-cl-part="${p}" data-who="${who}" ${(npc ? !!from(p) : parts.includes(p) && !lacks(p)) || whole ? 'checked' : ''} ${on && !(p === 'outfit' && plain) && !whole && !(npc && !pick?.preset) && (!picked || clHasPart(picked, p) || from(p)) ? '' : 'disabled'}${p === 'outfit' && why ? ` aria-describedby="${whyId}"${whyOff ? ` title="${esc(T(why))}"` : ''}` : ''}>`;
     const mandy = who === 'lucia' && pick?.preset === 'mandy';
     const canOmit = mandy && pick.parts.includes('face');
     const marks = mandy ? `<label class="check"><input type="checkbox" data-cl-mandy-decals
@@ -12209,6 +12247,7 @@
     // the downloaded save, so a part neither one changes is the download's
     const skinFrom = (p, ps, g) => {
       const look = p?.preset === 'own' ? null : p?.preset && list.find(x => x.id === p.preset);
+      if (g === 'face' && look && p.faceFrom) return p.faceFrom;
       if (look && (clWhole(look) || (ps.includes(g) && clHasPart(look, g)))) return (g === 'face' && p.faceFrom) || look.id;
       return p?.restore || p?.preset === 'own' ? 'own' : c?.now || 'own';
     };
@@ -12216,15 +12255,15 @@
     const toned = p => (p?.custom || []).some(e => e.part === 'skin') ? '1' : '';
     const skin = {face: skinFrom(pick, parts, 'face'), body: skinFrom(pick, parts, 'body'), toned: toned(pick),
       'now-face': skinFrom(saved, saved?.parts || CL_PARTS, 'face'), 'now-body': skinFrom(saved, saved?.parts || CL_PARTS, 'body'), 'now-toned': toned(saved),
-      unpicked: !picked && !pick?.restore ? '1' : ''};
+      unpicked: !picked && !pick?.restore ? '1' : '', none: picked ? '' : '1'};
     const skinBox = Object.values(skin).includes('mixed') ? '' : `<div class="skin-match" data-skin-match data-who="${who}"${Object.entries(skin).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')} hidden></div>`;
-    return `${skinBox}<fieldset class="cl-parts"><legend>${esc('What to change')}</legend>${offered.map(p => `<label class="check">${box(p)}<span>${esc(partName(p))}</span>${covMark(p)}</label>`).join('')}${picked && !whole && !clBody(picked) ? `<p class="note cl-nobody-note">${esc(CL_NOBODY[who])}</p>` : ''}${picked && S.tab === 'npcswap' && pick.preset !== 'own' && !whole && !(pick.hairFrom && pick.faceFrom) ? `<p class="note cl-hairmix-note">${esc(CL_HAIR_MIX)}</p>` : ''}${marks}${scars}${burn}${whyNote}${hairNote}${wholeNote}${clAddPiecesHtml(who, picked, pick, on)}${clOwnSkinHtml(who, list, pick, on)}${clRedrawHtml(who, list, pick, on)}<p class="note cl-pickups-note">${esc(CL_PICKUPS[who])}</p></fieldset>`;
+    return `${skinBox}<fieldset class="cl-parts"><legend>${esc('What to change')}</legend>${offered.map(p => `<label class="check">${box(p)}<span>${esc(partName(p))}</span>${covMark(p)}${fromMark(p)}</label>`).join('')}${picked && !whole && !clBody(picked) ? `<p class="note cl-nobody-note">${esc(CL_NOBODY[who])}</p>` : ''}${picked && S.tab === 'npcswap' && pick.preset !== 'own' && !whole && !(pick.hairFrom && pick.faceFrom) ? `<p class="note cl-hairmix-note">${esc(CL_HAIR_MIX)}</p>` : ''}${marks}${scars}${burn}${whyNote}${hairNote}${wholeNote}${clAddPiecesHtml(who, picked, pick, on)}${clOwnSkinHtml(who, list, pick, on)}${clRedrawHtml(who, list, pick, on)}<p class="note cl-pickups-note">${esc(CL_PICKUPS[who])}</p></fieldset>`;
   }
   // why a picked look's clothes part is off (kodakoutfit): every generated look's outfit holds pieces only NPCs wear
   // (charlooks.npc_only, 'npcOnly' > 0 for all of them), and the part is only offered where a working save shows how
   // the game holds the clothes (a confirmed or community save's look) or the pieces' drawing data is checked (Kodak's
   // chain). The few without an outfit say that instead.
-  const CL_HAIR_MIX = 'Want somebody else’s face or hair with this look? Find them in the list and press Only the face or Only the hair.';   // 1.69.0 (clCombine)
+  const CL_HAIR_MIX = 'Want somebody else’s face or hair with this look? Find them in the list and press Face or Hair.';   // 1.69.0 (clCombine)
   const CL_WEARS = 'This look’s clothes are not part of the look. Pick them under Clothes made for a character.';
   const CL_OUTFIT_WHY = {
     jason: 'Not for this look: its clothes are pieces only NPCs wear, and Save Garage puts those on only for looks a working save shows how to write. Jason keeps the clothes he has on. To change them with this look, use Wear it now with this look in the Outfit editor.',
@@ -12667,6 +12706,18 @@
     const s = slotOf(S.slot), who = el.dataset.who, p = el.dataset.clPart;
     if (!s || !['lucia', 'jason'].includes(who) || !CL_PARTS.includes(p)) return;
     const d = draftOf(s.file), pick = clEdit(d.charLooks)[who];
+    if (!el.checked && S.tab === 'npcswap' && pick?.preset && pick.preset !== 'own' && !pick.restore) {
+      const src = {};
+      for (const x of CL_PARTS) { const id = pick[CL_FROM[x]] || (pick.parts?.includes(x) ? pick.preset : ''); if (id && x !== p) src[x] = id; }
+      const next = clFromSources(who, pick, src);
+      if (!next) { delete S.wd.clParts?.[who]; onCharLooks('cl-unpick', {dataset: {who}}); return; }
+      (S.wd.clParts ||= {})[who] = [...next.parts];
+      const keep = Object.fromEntries(['custom', 'bare', 'hashes', 'shape', 'ownSkin'].filter(k => pick[k]).map(k => [k, pick[k]]));
+      d.charLooks[who] = {...keep, ...next};
+      wdRender(true);
+      $(`[data-cl-part="${CSS.escape(p)}"][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true});
+      return;
+    }
     let parts = [...(S.wd.clParts?.[who] || pick?.parts || CL_PARTS)];
     parts = el.checked ? CL_PARTS.filter(x => x === p || parts.includes(x)) : parts.filter(x => x !== p);
     const preset = pick?.preset ? (S.items[s.file]?.charLooks?.presets?.[who] || []).find(x => x.id === pick.preset) : null;
@@ -12835,9 +12886,25 @@
     else if (a === 'cl-use') {
       if (c.now === 'own' && c.own && !Object.keys(c.shape || {}).length) clKeep(s.file, who, c.own);          // the own look (with the worn record and its pointers), kept before the first look is written
       const p = (R.presets?.[who] || []).find(x => x.id === b.dataset.id);
-      const wanted = clPartsFor(p, S.wd.clParts?.[who] || CL_PARTS) || [...CL_LOOK], both = clCombine(who, R.presets?.[who] || [], clEdit(d.charLooks)[who], p, wanted, b.dataset.one);
+      const card = !!S.wd.clCard; delete S.wd.clCard;
+      if (card && !b.dataset.one) delete S.wd.clParts?.[who];                             // ViceLab: Select on a card is the whole look
+      const next = card ? clCardNext(who, R.presets?.[who] || [], clEdit(d.charLooks)[who], p, b.dataset.one || '') : undefined;
+      const wanted = clPartsFor(p, S.wd.clParts?.[who] || CL_PARTS) || [...CL_LOOK], both = next === undefined ? clCombine(who, R.presets?.[who] || [], clEdit(d.charLooks)[who], p, wanted, b.dataset.one) : null;
       if (S.wd.clHad) delete S.wd.clHad[who];
-      if (both) {                                // 1.69.0: this look's hair or face with the rest of the other pick, or the other way round
+      if (next !== undefined) {                  // ViceLab: a blue button taken out, or a part of the look already picked
+        if (next) (S.wd.clParts ||= {})[who] = [...next.parts];
+        else delete S.wd.clParts?.[who];
+        const keepSkin = next && !next.ownSkin && clOwnSkinOn(who, clEdit(d.charLooks)[who]) && clSkinCan(R.presets?.[who] || [], next);
+        set(keepSkin ? {...next, ownSkin: true} : next || (shapeNow ? {shape: shapeNow} : null));
+      } else if (b.dataset.one === 'body') {            // ViceLab: this look is the main one, for its body; the face and hair picked stay
+        const pk = clEdit(d.charLooks)[who], mixable = id => { const x = (R.presets?.[who] || []).find(y => y.id === id); return !!x && !clWhole(x) && !x.rawworn; };
+        const from = g => pk?.[CL_FROM[g]] || (pk?.preset && pk.preset !== 'own' && pk.parts?.includes(g) ? pk.preset : '');
+        const froms = clFroms({preset: p.id, ...Object.fromEntries(Object.entries(CL_FROM).map(([g, k]) => [k, mixable(from(g)) ? from(g) : '']))}, ['body']);
+        const parts = CL_PARTS.filter(g => g === 'body' || from(g) === p.id);
+        (S.wd.clParts ||= {})[who] = parts;
+        set({preset: p.id, parts, ...froms});
+        toast(T(Object.keys(froms).length ? 'The looks are combined: the card at the top shows what comes from whom. They are written when you save.' : 'Look picked. It is written when you save.'), 'ok');
+      } else if (both) {                                // 1.69.0: this look's hair or face with the rest of the other pick, or the other way round
         (S.wd.clParts ||= {})[who] = both.parts;
         const skin = clOwnSkinOn(who, clEdit(d.charLooks)[who]) && clSkinCan(R.presets?.[who] || [], both);   // 1.70.0: the box as it is ticked
         delete both.ownSkin;
@@ -13621,12 +13688,14 @@
   // S.wd.who. The old places (Barber & salon's Character looks and its card, Tools & hair's model swap, the new
   // Wardrobe's sheet, Find a feature, Help, the Experimental options list) lead here (nsOpen).
   const NS_PAGE = 48;
-  const NS_FILTERS = [['all', 'All'], ['proven', 'Proven on console'], ['players', 'Confirmed by players'], ['body', 'With a body'], ['old', 'Older people']];
+  const NS_FILTERS = [['all', 'All'], ['proven', 'Proven on console'], ['players', 'Confirmed by players'], ['body', 'With a body'], ['old', 'Older people'], ['match', 'Matching body']];
   // 1.65.0 (kerosene-165): a character the player added ("Add a character (Kerosene)", p.custom) is shown
   // first, in its own group, above the catalogue; it matches the All filter and a search like any other look
   // 1.70.0 (npcplaces): and where the person is from (W.nsP, a row of its own), with any of the filters above
   const nsMatch = (p, f, place = 'all') => p.custom ? f === 'all' && place === 'all' : (place === 'all' || clGroup(p) === place)
-    && (f === 'all' || (f === 'proven' ? clProven(p) : f === 'players' ? clPlayers(p) : f === 'old' ? NPL.old(p) : clBody(p)));
+    && (f === 'all' || (f === 'match' ? !!globalThis.SGSkinMatch?.(p.id) : f === 'proven' ? clProven(p) : f === 'players' ? clPlayers(p) : f === 'old' ? NPL.old(p) : clBody(p)));
+  // ViceLab: the "Matching body" filter and its count follow the body colour, which skin-match.js works out after the draw
+  globalThis.document?.addEventListener?.('vicelab:skin', () => { if (S.tab === 'npcswap' && main.querySelector('.ns-filters')) wdRender(true); });
   // the groups in the list: the player's added characters first, then proven looks, the ones players confirmed, then each
   // place (1.70.0), the people with a body of their own first in it
   const nsGroup = p => (p.custom ? 'added' : clProven(p) ? 'proven' : clPlayers(p) ? 'players' : clGroup(p));
@@ -13671,7 +13740,7 @@
       // (the now line above has read it back), and a saved put-back needs no line: the now line says the own look
       const wait = clPending(s, k);
       // 1.70.0 (Discord, 28 December 2026: xmighty420): with one part of a look picked, its name alone read as the whole look
-      const only = x => { const l = {hair: 'Only the hair', face: 'Only the face'}[x.parts?.length === 1 ? x.parts[0] : '']; return l ? ` <span class="ns-who-only">(${esc(T(l))})</span>` : ''; };
+      const only = x => { const l = {hair: 'Only the hair', face: 'Only the face', body: 'Only the body and skin'}[x.parts?.length === 1 ? x.parts[0] : '']; return l ? ` <span class="ns-who-only">(${esc(T(l))})</span>` : ''; };
       const staged = (look ? (p ? `<span class="ns-who-pick">${ic('check')}<span>${esc(wait ? 'Picked:' : 'In the save:')}</span> <b data-no-i18n>${esc(p.name)}</b>${only(pick)}</span>${[['faceFrom', 'Face from:'], ['hairFrom', 'Hair from:']].map(([g, l]) => pick[g] ? `<span class="ns-who-pick">${ic('check')}<span>${esc(l)}</span> <b data-no-i18n>${esc((R.presets?.[k] || []).find(x => x.id === pick[g])?.name || pick[g])}</b></span>` : '').join('')}`
         : wait ? `<span class="ns-who-pick">${ic('restore')}<span>${esc(k === 'jason' ? 'Jason’s own look goes back when you save.' : 'Lucia’s own look goes back when you save.')}</span></span>` : '') : '')
         + (n ? `<span class="ns-who-pick">${ic('sliders')}<span>${esc(T(`${nf.format(n)} body ${n === 1 ? 'slider' : 'sliders'} set`))}</span></span>` : '')
@@ -13703,20 +13772,17 @@
       .map(g => `<span class="ns-card-cov is-miss">${sign('caution')}<span>${esc(CL_COV_MISS[g][c.parts[g]] || CL_COV_MISS[g].none)}</span></span>`);
     return miss.join('');
   }
-  // one look as a card: its initial, name, where it comes from, its status and Select (or Picked and Remove pick)
+  // one look as a card: its initial, name, where it comes from, its status and its four pick buttons
   function nsCard(p, who, pick, nowId, on) {
     const picked = pick?.preset === p.id, st = clStatus(p), gives = Object.keys(CL_FROM).filter(g => pick?.[CL_FROM[g]] === p.id);
-    // 1.69.0: with another look picked, this one can give its face or its hair alone (clCombine)
-    // 1.70.0 (highkeyred, Discord: "i only want to change her hair"): Only the hair from the first look on, not only next to a pick
-    const can = !picked && pick?.preset !== 'own' && !pick?.restore && !clWhole(p) && !p.rawworn ? Object.keys(CL_FROM).filter(g => (pick?.preset || g === 'hair') && !gives.includes(g) && clHasPart(p, g) && p.coverage?.parts?.[g] !== 'none') : [];   // 1.70.0: nor a part the game can’t draw
-    const ones = can.map(g => { const l = g === 'face' ? 'Only the face' : 'Only the hair'; return `<button type="button" class="btn small quiet" data-act="ns-use" data-one="${g}" data-who="${who}" data-id="${esc(p.id)}" aria-label="${esc(T(l))}: ${esc(p.name)}" ${on ? '' : 'disabled'}>${esc(l)}</button>`; }).join('');
+    // ViceLab: the whole look and each part, always all four; blue = what the pick takes from this look (clCardState)
+    const state = clCardState(pick, p), gen = !clWhole(p) && !p.rawworn, can = g => gen && clHasPart(p, g) && p.coverage?.parts?.[g] !== 'none' && (g !== 'body' || clBody(p));
+    const press = (g, label) => { const blue = g ? !state.whole && state.has(g) : state.whole, ok = on && (blue || !g || can(g));
+      return `<button type="button" class="btn small ${blue ? 'primary' : 'quiet'}" data-act="ns-use" data-card="1"${g ? ` data-one="${g}"` : ''} data-who="${who}" data-id="${esc(p.id)}" aria-pressed="${blue}" aria-label="${esc(T(label))}: ${esc(p.name)}" ${ok ? '' : 'disabled'}>${esc(label)}</button>`; };
     const from1 = p.custom ? '' : NPL.label(clGroup(p));                      // 1.70.0: where the person is from
     const pc = st === 'players' && (p.playerConfirmed.platform || p.playerConfirmed.note)
       ? `<span class="ns-card-pc" data-no-i18n>${esc([p.playerConfirmed.platform, p.playerConfirmed.note && T(p.playerConfirmed.note)].filter(Boolean).join(': '))}</span>` : '';
-    const act = picked
-      ? `<span class="pa-tile-s">${ic('check')}<span>${esc('Picked')}</span></span><button type="button" class="btn small quiet" data-act="ns-unpick" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove pick')}</button>`
-      : gives.length ? gives.map(g => `<span class="pa-tile-s">${ic('check')}<span>${esc(g === 'face' ? 'Face picked' : 'Hair picked')}</span></span><button type="button" class="btn small quiet" data-act="ns-from-x" data-one="${g}" data-who="${who}" data-id="${esc(p.id)}">${esc('Remove')}</button>`).join('') + ones
-      : `<button type="button" class="btn small${st === 'untested' ? '' : ' primary'}" data-act="ns-use" data-who="${who}" data-id="${esc(p.id)}" aria-label="${esc(T('Select'))}: ${esc(p.name)}" ${on ? '' : 'disabled'}>${esc('Select')}</button>${ones}`;
+    const act = press('', 'Select') + press('face', 'Face') + press('hair', 'Hair') + press('body', 'Body and skin');
     return `<li class="ns-card is-${st}${picked || gives.length ? ' is-picked' : ''}" data-nsid="${esc(p.id)}">${npcfFace(p, paAv(p.id, p.name))}
         <span class="ns-card-txt"><b class="ns-card-n" data-no-i18n>${esc(p.name)}</b>${nowId === p.id ? ` <span class="ns-card-now">${esc('Look now')}</span>` : ''}
           ${from1 ? `<span class="ns-card-place">${esc(from1)}</span>` : ''}<span class="ns-card-from">${nsFrom(p, who)}</span><span class="ns-card-tag">${CL_TAG[st](p)}</span>${pc}${clSkinU(p) ? `<span class="ns-card-skin">${esc(CL_SKIN)}</span>` : ''}${clNote(p) ? `<span class="ns-card-note">${esc(clNote(p))}</span>` : ''}${nsCov(p)}</span>
@@ -14160,6 +14226,7 @@
     if (a === 'ns-wear-go') { const f = $('#ns-wear'); if (f) { f.open = true; f.scrollIntoView({block: 'nearest'}); $('[data-ns-wear-q]')?.focus({preventScroll: true}); } return; }
     const cl = {'ns-from-x': 'cl-from-x', 'ns-use': 'cl-use', 'ns-unpick': 'cl-unpick', 'ns-restore': 'cl-restore', 'ns-own': 'cl-own', 'ns-anyway': 'cl-anyway', 'ns-pierce': 'cl-pierce'}[a];
     if (!cl) return;
+    S.wd.clCard = !!b.dataset.card;                       // ViceLab: a card's button is a toggle (clCardNext)
     await onCharLooks(cl, {dataset: {who, id: b.dataset.id || '', ...(b.dataset.one ? {one: b.dataset.one} : {})}});
     const id = b.dataset.id;
     (id && $(`[data-nsid="${CSS.escape(id)}"] .ns-card-act button`) || (a === 'ns-pierce' && $('.ns-pick .cl-pierce-fix button')) || $('.ns-pick .cl-back button') || $('#ns-pick-h'))?.focus({preventScroll: true});

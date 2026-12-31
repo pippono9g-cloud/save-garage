@@ -269,6 +269,23 @@ function applyCameraView(v, cam, baseLimits) {
   v.preset?.(cam);
 }
 
+// ViceLab: one still of a look's face for the cards' bigger picture (face-live.js): the models, hair and lights of the
+// face view above, a step further back, drawn in a viewer of the caller's
+export async function faceShot({viewer: v, mod, body, base, model, who, id, assets}) {
+  if (v.scene) v.scene.background = null;
+  v.renderer?.setClearColor?.(0x000000, 0);
+  v.setTier?.('hd');
+  await body.dress(v, base, {who, model: id, resolved: {...base, ...model, poses: base.poses || {}}, pieces: [], bodyOnly: true,
+    assets, tier: x => bestTier(x, true), signal: new AbortController().signal, disposeTree: mod.disposeTree});
+  body.frameBody(v);
+  applyLightPreset(v, FACE_LIGHT);
+  applyFaceFraming(v);
+  const t = v.controls?.target, p = v.camera?.position;
+  if (t && p) { p.set(t.x + (p.x - t.x) * 1.3, t.y + (p.y - t.y) * 1.3, t.z + (p.z - t.z) * 1.3); v.controls?.update?.(); }
+  v.draw();                                             // and read at once: the canvas keeps a frame only until then
+  return v.renderer.domElement.toDataURL('image/png');
+}
+
 export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, escape, translate = s => s} = {}) {
   let root = null, viewer = null, ctl = null, hdCtl = null, key = '', serial = 0, poseApply = null, currentShape = {}, currentTone = '';
   let baseLights = null, baseCamLimits = null, hdLoaded = false, activeCam = 'three-quarter', armsDown = true, stances = null;

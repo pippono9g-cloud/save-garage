@@ -244,7 +244,7 @@ async function referenceRig(viewer, player, signal, disposeTree) {
 export function bindControls(viewer, player, signal, redraw, disposeTree) {
   const {rest} = viewer.base, deltas = new Map();
   let pending = false;
-  referenceRig(viewer, player, signal, disposeTree).then(reference => loadControls(player.poses, reference, signal, (key, delta) => {
+  const ready = referenceRig(viewer, player, signal, disposeTree).then(reference => loadControls(player.poses, reference, signal, (key, delta) => {
     deltas.set(key, delta);
     if (!pending) {
       pending = true;
@@ -254,7 +254,7 @@ export function bindControls(viewer, player, signal, redraw, disposeTree) {
       });
     }
   })).catch(() => {}); // No neutral file: retain bodyPose.
-  return values => previewPose(rest, deltas, values);
+  return Object.assign(values => previewPose(rest, deltas, values), {ready});
 }
 
 // A long sleeve can leave the swapped model's upper arm visible around
