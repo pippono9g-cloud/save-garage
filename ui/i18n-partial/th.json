@@ -545,5 +545,12 @@
 "My edits don’t show in the game": "แก้แล้วแต่ในเกมไม่เปลี่ยน",
 "Load the save you edited from Load Game.": "โหลดเซฟที่แก้จากเมนู Load Game",
 "Read how to fix it": "อ่านวิธีแก้",
-"Not listed?": "ไม่มีในรายการ?"
+"Not listed?": "ไม่มีในรายการ?",
+  "Skin colour": "สีผิว",
+  "Match": "ตรงกัน",
+  "Slightly different": "ต่างกันเล็กน้อย",
+  "Clearly different": "ต่างกันชัด",
+  "Body": "ตัว",
+  "An estimate from the preview models. Not confirmed on a PS5.": "ค่าประมาณจากโมเดลในพรีวิว ยังไม่ได้ยืนยันบน PS5",
+  "The skin tone chosen below is not included in this check.": "การเทียบนี้ไม่รวมโทนสีผิวที่เลือกไว้ด้านล่าง"
 }
