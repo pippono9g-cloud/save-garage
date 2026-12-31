@@ -11500,7 +11500,9 @@ class H(BaseHTTPRequestHandler):
                 import charlooks
                 # 1.65.0 (kerosene-165): list this session's pasted custom looks too ("Add a character (Kerosene)")
                 with charlooks.session_scope(charlooks_customs()):
-                    return self._send(200, charlooks.generated())
+                    # ViceLab: hair colours and body shapes too (too big for GET /api/items)
+                    return self._send(200, {**charlooks.generated(), 'hairColours': charlooks.hair_colours(),
+                                            'shapeKits': charlooks.look_shapes()})
             except Exception as e:
                 return self._send(500, {'error': 'internal', 'detail': self._why(e)})
         if path == '/api/charlooks/hairs':            # NPC hairstyles: each style once, with the looks that wear it (npchairs.gallery, 1.70.0): no save read

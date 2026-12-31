@@ -307,7 +307,8 @@ class Api(unittest.TestCase):
                                   'wears',                       # 1.69.0 (npcoutfits): the clothes made for it
                                   'skinUnsure',                  # 1.60.0 (npcskin): its skin may not match (Ali's has skin kits)
                                   'ownSkin',                     # 1.63.0 (lucskintoggle): the Keep own skin box is offered
-                                  'coverage'})                   # 1.65.0 (cachecover): the cache-coverage summary ({'full', 'parts'})
+                                  'coverage',                    # 1.65.0 (cachecover): the cache-coverage summary ({'full', 'parts'})
+                                  'hairColour'})                 # ViceLab: the look's own hair colour, for the preview
         ali = L.PRESETS[('lucia', 'ali')]
         kits = [k if s == L.BASE else '%s.%s' % (k, s) for k, s in ali['outfit'] if s in L.OUTFIT_STATES]
         self.assertEqual(x['outfit']['kits'], ' '.join(kits))

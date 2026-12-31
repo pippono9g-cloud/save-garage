@@ -3571,6 +3571,16 @@ def hair_tint(p):
     return {}
 
 
+def look_shapes():
+    """ViceLab: {who: {id: shape_kits()}} of the looks, sent once beside them (GET /api/charlooks/presets): inside each
+    generated entry, or in read(lazy=True), they made the lists too big."""
+    out = {w: {} for w in WHO}
+    for (w, i), p in [*PRESETS.items(), *library().items(), *(_session() or {}).items()]:
+        if s := shape_kits(p):
+            out[w][i] = s['shapeKits']
+    return out
+
+
 def hair_colours():
     """ViceLab: {who: [[kit, the game's name, '#rrggbb', '#rrggbb' or None, 'barber'|'story'|'npc']]}: the head hair
     colours a custom hash writes for that character, the barber's first."""
@@ -3600,7 +3610,7 @@ def _short(p):
                        'flag': 0, 'allowUnwritten': True} if kits else None,
             'left': sum(1 for k in p['outfit'] if k[1] not in OUTFIT_STATES),
             'npcOnly': len(npc_only(p['who'], kits)), 'coverage': coverage_brief(p), **wears_entry(p),
-            **pieces_entry(p), **look_note(p), **shape_kits(p), **hair_tint(p)}
+            **pieces_entry(p), **look_note(p), **hair_tint(p)}
 
 
 def wears_entry(p):
@@ -3715,7 +3725,7 @@ def read(b, lazy=False):
     'lookPiercings': how many piercing kits lookrepair.take_piercings would take out (1.62.0; absent for none)}}}
     A generated look ('gen') is shorter (_short()). lazy (GET /api/items): the generated looks are left out and 'more':
     {who: how many} says to ask generated() for them (they are the same for every save)."""
-    out = {'presets': {w: [] for w in WHO}, 'characters': {}, 'sliders': SLIDERS, 'tones': skintones.rows(), 'hairColours': hair_colours(), 'nails': AH().NA.choices()}
+    out = {'presets': {w: [] for w in WHO}, 'characters': {}, 'sliders': SLIDERS, 'tones': skintones.rows(), **({} if lazy else {'hairColours': hair_colours()}), 'nails': AH().NA.choices()}
     if lazy:                              # the generated looks come from generated() (GET /api/charlooks/presets), once
         out['more'] = {w: len(g) for w, g in generated().items()}
     for (who, pid), p in PRESETS.items():
@@ -3741,7 +3751,7 @@ def read(b, lazy=False):
                                     # _fit puts what the game drops there, and the redraw's body controls would take
                                     # its room. A pick saved with it still goes through.
                                     **({'rawworn': True} if p.get('rawworn') else {}),     # 1.69.0: not with another's hair
-                                    **({'fromSave': True} if p.get('community') else {}), **pieces_entry(p), **shape_kits(p), **hair_tint(p),
+                                    **({'fromSave': True} if p.get('community') else {}), **pieces_entry(p), **({} if lazy else shape_kits(p)), **hair_tint(p),
                                     **add_pieces_entry(p), **look_note(p)}, p))
     if not lazy:                          # 1.69.0: the library's whole looks, as generated() gives them
         generated()

@@ -11741,8 +11741,10 @@
       try {
         // 1.69.0: the characters the player added come with it too (kept on this computer), once: later changes to
         // them answer with the whole list (addcAdd, addcRemove)
-        CL_MORE ||= api('/api/charlooks/presets').then(g => { for (const w of ['lucia', 'jason']) CL_ADDED[w] = (g?.[w] || []).filter(p => p.custom); return g; });
+        CL_MORE ||= api('/api/charlooks/presets').then(g => { for (const w of ['lucia', 'jason']) { for (const p of g?.[w] || []) if (g.shapeKits?.[w]?.[p.id]) p.shapeKits = g.shapeKits[w][p.id]; CL_ADDED[w] = (g?.[w] || []).filter(p => p.custom); } return g; });
         const g = await CL_MORE;
+        if (g?.hairColours) R.hairColours = g.hairColours;     // ViceLab: the hair colour list comes with it
+        for (const w of ['lucia', 'jason']) for (const p of R.presets[w] || []) if (g?.shapeKits?.[w]?.[p.id]) p.shapeKits = g.shapeKits[w][p.id];
         for (const w of ['lucia', 'jason']) if (Array.isArray(g?.[w])) R.presets[w] = [...(R.presets[w] || []).filter(p => !p.gen), ...g[w]];
       } catch { CL_MORE = null; }
     }
@@ -14077,7 +14079,7 @@
     const slot = main.querySelector('[data-ns-preview]');
     if (!slot) { NSP.instance?.dispose(); NSP.instance = null; return; }
     if (!NSP.module) {
-      if (!NSP.run) NSP.run = Promise.all([import('./npc-preview.js' + m3dVer() + '&vl=mixh'), import('./wardrobe/viewer-npc.js' + m3dVer() + '&vl=perf1')])
+      if (!NSP.run) NSP.run = Promise.all([import('./npc-preview.js' + m3dVer() + '&vl=mixk'), import('./wardrobe/viewer-npc.js' + m3dVer() + '&vl=perf1')])
         .then(([preview, models]) => { NSP.module = {preview, models}; })
         .catch(() => { const el = main.querySelector('[data-ns-preview]'); if (el) el.textContent = T('Preview could not load. Reload to try again.'); })
         .finally(() => { NSP.run = null; if (NSP.module) nsPreviewMount(); });
@@ -14128,7 +14130,7 @@
         || (vlSource(list, now, pick, parts, 'body') === 'own' && now?.now !== 'own' ? {} : now?.shape || saved?.shape);
       choice.shape = NSP.module.preview.shapeAmounts(R?.sliders, kits, livePick);
     }
-    if (!NSP.instance) NSP.instance = NSP.module.preview.create({loadViewer: m3dModule, loadBody: () => import('./body-preview.js' + m3dVer() + '&vl=mixh'), loadStances: () => import('./wardrobe/viewer-stances.js' + m3dVer()), escape: esc, translate: T,
+    if (!NSP.instance) NSP.instance = NSP.module.preview.create({loadViewer: m3dModule, loadBody: () => import('./body-preview.js' + m3dVer() + '&vl=mixk'), loadStances: () => import('./wardrobe/viewer-stances.js' + m3dVer()), escape: esc, translate: T,
       loadIndex: async signal => {
         if (!S.models3d) await m3dLoad();
         const a = S.models3d?.assets, base = a?.base;
