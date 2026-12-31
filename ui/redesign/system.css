@@ -154,3 +154,14 @@ body:has(.edit-nav:not([data-edit-nav="wide"])) .mast,
 .vip-nudge .vip-ph { color: var(--sg-text-on-accent); background: var(--sg-coral); }
 .vip-nudge .vip-get { border-color: var(--sg-coral); color: var(--sg-coral); }
 .vip-nudge .vip-get:hover { background: color-mix(in srgb, var(--sg-coral) 14%, transparent); color: var(--sg-coral); }
+
+/* ViceLab: the sections are a drop-down list; the tab buttons stay in the page, hidden, and do the switching */
+.edit-nav .en-switch > .sections, .edit-nav .en-switch > [data-act="section-list"] { display: none !important; }
+.edit-nav .sections-select { -webkit-appearance: menulist; appearance: auto; color-scheme: dark; width: min(100%, 22rem); min-height: 2.75rem; margin: .3rem 0 .35rem; padding: 0 .85rem; font: inherit; font-weight: 700;
+  color: var(--sg-text-1); background: var(--sg-surface-1); border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-lg); cursor: pointer; }
+
+/* ViceLab: solid bars. Blurring what is behind them (here the 3D preview too) is redrawn on every scroll step;
+   styles.css uilag-160 did this only with "reduce transparency" on. */
+.mast, .edit-nav, .pending, .ns-stage-pill, .ns-stage-name, .ns-stage-bar { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+.edit-nav, .pending { background-color: rgb(16 15 39) !important; }
+:root[data-theme="light"] .edit-nav, :root[data-theme="light"] .pending { background-color: rgb(247 244 241) !important; }

@@ -7,7 +7,9 @@
 (() => {
   const LANGS = [['en', 'English'], ['de', 'Deutsch'], ['nl', 'Nederlands'], ['fr', 'Français'], ['es', 'Español'],
     ['pt-BR', 'Português (Brasil)'], ['it', 'Italiano'], ['pl', 'Polski'], ['ru', 'Русский'], ['ar', 'العربية'],
-    ['ja', '日本語'], ['ko', '한국어'], ['zh-CN', '中文（简体）'], ['zh-TW', '繁體中文'], ['tr', 'Türkçe'], ['vi', 'Tiếng Việt'], ['hu', 'Magyar']];
+    ['ja', '日本語'], ['ko', '한국어'], ['zh-CN', '中文（简体）'], ['zh-TW', '繁體中文'], ['tr', 'Türkçe'], ['vi', 'Tiếng Việt'], ['hu', 'Magyar'], ['th', 'ไทย']];
+  // languages translated only in part; kept apart so the full-language checks don't read them
+  const PARTIAL = new Set(['th']);
   const RTL = new Set(['ar']);
   const NO_SPACE = new Set(['ja', 'zh-CN', 'zh-TW']);  // sentences are joined without a space
   const KEY = 'save-garage-language';
@@ -174,7 +176,7 @@
     if (!LANGS.some(([c]) => c === code)) code = 'en';
     let dict = {};
     if (code !== 'en') {
-      try { dict = await (await fetch(`i18n/${code}.json`, {cache: 'no-cache'})).json(); } catch { code = 'en'; }
+      try { dict = await (await fetch(`${PARTIAL.has(code) ? 'i18n-partial' : 'i18n'}/${code}.json`, {cache: 'no-cache'})).json(); } catch { code = 'en'; }
     }
     lang = code; compile(dict);
     if (save) try { localStorage.setItem(KEY, code); } catch { /* private mode */ }

@@ -5440,8 +5440,16 @@
         <div class="en-switch">
           <button type="button" class="btn small quiet" data-act="section-list" aria-expanded="false" aria-controls="editor-sections">Sections${ic('chevron-down')}</button>
           <div id="editor-sections" class="sections" role="tablist" aria-label="What to edit">${SECTIONS.filter(([id]) => id !== 'overview').map(([id, name, icon]) => `
-            <button class="round" role="tab" id="tab-${id}" aria-selected="${sel === id}" aria-controls="panel" tabindex="${sel === id ? 0 : -1}" data-act="tab" data-tab="${id}"><span class="disc">${ic(icon)}<span class="tag" data-count="${id}"></span></span><span class="lbl">${name}</span></button>`).join('')}</div></div></div>`;
+            <button class="round" role="tab" id="tab-${id}" aria-selected="${sel === id}" aria-controls="panel" tabindex="${sel === id ? 0 : -1}" data-act="tab" data-tab="${id}"><span class="disc">${ic(icon)}<span class="tag" data-count="${id}"></span></span><span class="lbl">${name}</span></button>`).join('')}</div>
+          <select class="sections-select" data-sec-select aria-label="What to edit">${SECTIONS.filter(([id]) => id !== 'overview').map(([id, name]) => `<option value="${id}" data-name="${esc(name)}"${sel === id ? ' selected' : ''}>${esc(T(name))}</option>`).join('')}</select></div></div>`;
   }
+
+  // The sections as one drop-down: it presses the (hidden) tab of the section picked, so switching stays in one place
+  globalThis.document?.addEventListener?.('change', e => {
+    if (!e.target.matches?.('[data-sec-select]')) return;
+    $(`#tab-${CSS.escape(e.target.value)}`)?.click();
+    $('[data-sec-select]')?.focus({preventScroll: true});
+  });
 
   function sectionToggle(tab) {
     return tab.closest('.en-switch')?.querySelector('[data-act="section-list"]');
@@ -11509,6 +11517,7 @@
     if (MC.busy[f]) return;
     MC.busy[f] = true;
     const need = !MC.data[f]?.catalogue;
+    const was = MC.data[f] && JSON.stringify({...MC.data[f], catalogue: 0});
     try {
       const r = await api(`/api/mymods/char?file=${encodeURIComponent(f)}${need ? '&cat=1' : ''}&t=${Date.now()}`);
       if (!need) r.catalogue = MC.data[f].catalogue;
@@ -11516,7 +11525,10 @@
     } catch (e) { MC.data[f] = {error: e.code || String(e), catalogue: MC.data[f]?.catalogue}; }
     MC.ref[f] = s.applied;
     MC.busy[f] = false;
-    if (S.tab === 'wardrobe' || S.tab === 'npcswap') wdRender(true);   // NPC swap's Advanced part reads the models too
+    // This runs again after every status refresh (s.applied is a new object each time). Redraw only when the answer changed:
+    // a redraw replaces the body sliders, which pulled a slider being dragged back and made scrolling stutter.
+    const same = !need && was === JSON.stringify({...MC.data[f], catalogue: 0});
+    if (!same && (S.tab === 'wardrobe' || S.tab === 'npcswap')) wdRender(true);   // NPC swap's Advanced part reads the models too
   }
   // what is staged, as chips that take it back: shown with Experimental on or off, so a pick never disappears from view
   function mcStaged(s, who) {
@@ -32340,6 +32352,7 @@
     n['world-lucia'] = worldWho(d.world, 'lucia'); n['world-jason'] = worldWho(d.world, 'jason');   // the Lucia and Jason columns (1.53.0)
     for (const k of Object.keys(d.stats)) n[stunt.has(k) ? 'completion' : feat.has(k) ? 'stats' : 'all']++;
     for (const el of $$('[data-count]')) el.textContent = n[el.dataset.count] || '';
+    for (const o of $$('[data-sec-select] option')) o.textContent = T(o.dataset.name) + (n[o.value] ? ` (${n[o.value]})` : '');
   }
 
   // ------------------------------------------------------------ send back
