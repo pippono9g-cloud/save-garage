@@ -1,0 +1,58 @@
+/* ViceLab's own look: black with blue, a shorter header, and the body page on one screen.
+   Loaded after themes.css. A colour theme or colour-vision set the player picks still wins. */
+:root:not([data-theme="light"]):not([data-palette]):not([data-cv]) {
+  --sg-night-950: #000000; --sg-night-900: #05070a; --sg-night-850: #0c1016; --sg-night-800: #121821;
+  --sg-night-750: #1a2230; --sg-night-700: #2f3a4d;
+  --sg-bg: #05070a; --sg-surface-1: #0c1016; --sg-surface-2: #121821; --sg-surface-3: #1a2230; --sg-surface-sunken: #000000;
+  --sg-vice-magenta: #38bdf8; --sg-coral: #0ea5e9; --sg-tangerine: #7dd3fc; --sg-flamingo: #a5e0ff; --sg-sun-gold: #fbd26b;
+  --sg-sunset-ink: #021726;
+  --sg-sunset: linear-gradient(100deg, #38bdf8 0%, #0ea5e9 52%, #7dd3fc 100%);
+  --sg-sunset-hi: linear-gradient(100deg, #5cc8ff 0%, #2fb4f0 52%, #bae6fd 100%);
+  --sg-horizon: linear-gradient(90deg, transparent, #0ea5e9 50%, transparent);
+  --sg-text-accent: #a5e0ff; --sg-text-on-accent: #021726; --sg-accent-solid: #0ea5e9;
+  --sg-radius-md: 8px; --sg-radius-lg: 10px; --sg-radius-xl: 14px; --sg-radius-pill: 10px;
+}
+:root:not([data-theme="light"]):not([data-palette]):not([data-cv]) :is(.edit-nav, .pending) { background-color: #05070a !important; }
+:root:not([data-theme="light"]):not([data-palette]):not([data-cv]) .mast { background: #000000; }
+
+/* shorter header: the footer keeps Support, VIP, the source link and the credit line */
+.mast .brand-sub, .mast .mast-art, #discord-pill, #support-pill, #vip-pill, .mast .route-eyebrow { display: none !important; }
+.mast { padding-block: .35rem !important; row-gap: .25rem !important; min-height: 0 !important; }
+.mast .nav-top, .mast .nav-bottom { padding-block: .15rem !important; margin-block: 0 !important; row-gap: .25rem !important; }
+.mast .mast-pill, .mast .route .step { min-height: 1.9rem !important; padding-block: .15rem !important; }
+
+/* Character & Body: compact top, then preview and sliders fill one screen */
+@media (min-width: 900px) and (min-height: 600px) {
+  .edit-nav:has(~ * .ns-workspace) { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; padding-block: .35rem !important; }
+  .edit-nav:has(~ * .ns-workspace) .sections-select { margin: 0; min-height: 2.25rem; width: 18rem; }
+  .ns-workspace .ns-who-top .wd3-step-h { display: none; }
+  .ns-workspace .ns-who-top .ns-who-card { min-height: 0; padding-block: .4rem; align-items: center; }
+  .ns-workspace .ns-who-top .ns-who-txt { display: flex; flex-wrap: wrap; column-gap: .75rem; align-items: baseline; }
+  .ns-workspace .ns-studio-row { align-items: stretch; height: calc(100vh - var(--bar-h, 0px) - 5rem); min-height: 24rem; scroll-margin-top: 4.5rem; }
+  .ns-workspace .ns-studio-row > .ns-preview { position: relative; top: 0; height: 100%; max-height: none; min-height: 0; }
+  .ns-workspace .ns-studio-row > .ns-preview > div { height: 100%; }
+  .ns-workspace .ns-studio-row > .ns-sliders-table { height: 100%; min-height: 0; overflow-y: auto; overscroll-behavior: auto; scrollbar-width: thin; align-content: start; }
+  .ns-workspace .ns-sliders-table .cl-sl { min-height: 0; padding-block: .2rem; }
+}
+
+/* version and official-update rows: not part of this build's header */
+.mast #version, .mast #update { display: none !important; }
+
+/* smaller boxes on the task page, and Reset beside its heading */
+.hub-top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .5rem; }
+.hub-top .hub-h { margin: 0; font-size: 1.35rem; }
+.hub .pa-card { padding: .6rem .9rem; margin-bottom: .6rem; gap: .5rem 1rem; }
+.hub .pa-card :is(h2, h3) { font-size: 1.15rem; margin-block: .1rem; }
+.hub .pa-card p { margin-block: .15rem; font-size: var(--sg-text-label); line-height: 1.4; }
+.hub .hub-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr)); gap: .6rem; }
+.hub .task { padding: .65rem .75rem; column-gap: .6rem; row-gap: .15rem; }
+.hub .task-ic { width: 2.1rem; height: 2.1rem; }
+.hub .task-ic .icon { width: 1.05rem; height: 1.05rem; }
+.hub .task-t { font-size: 1.05rem; }
+.hub .task-d { font-size: var(--sg-text-label); line-height: 1.35; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.hub .task-s { margin-top: .1rem; font-size: var(--sg-text-label); }
+
+/* a smaller section drop-down */
+.edit-nav .sections-select.sections-select { width: auto; min-width: 11rem; max-width: 100%; min-height: 1.9rem; height: 1.9rem; margin: .15rem 0; padding: 0 .5rem; font-size: var(--sg-text-small); border-radius: 7px; }
+/* the drop-down is only as wide as its words need */
+.edit-nav .sections-select.sections-select { align-self: flex-start; width: 14rem; }

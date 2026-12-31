@@ -323,7 +323,7 @@
 .wds {
   --wds-gap: var(--sg-space-3);
   position: fixed; inset: 0; z-index: 900; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); overflow: hidden;
-  background: radial-gradient(60rem 22rem at 50% -8rem, rgb(250 40 137 / .10), transparent 70%), var(--sg-bg); color: var(--sg-text-1); outline: none;
+  background: radial-gradient(60rem 22rem at 50% -8rem, rgb(56 189 248 / .10), transparent 70%), var(--sg-bg); color: var(--sg-text-1); outline: none;
 }
 .wds *, .wds *::before, .wds *::after { box-sizing: border-box; }
 .wds > .wdx-root { grid-area: 2 / 1; min-block-size: 0; min-inline-size: 0; }

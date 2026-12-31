@@ -5417,7 +5417,8 @@
     const pct = overallOf(s);
     const status = {money: (() => { const bank = (s.items || []).find(x => x.kind === 'bank'); return bank ? `<span>Bank</span> <span class="cash fig">$${nf.format(bank.value)}</span>` : ''; })(),
       complete: pct != null ? `<span class="fig">${esc(`${nf2.format(pct)}% complete`)}</span>` : ''};
-    return `${supportNudge()}${vipNudge()}<section class="hub" aria-labelledby="hub-h"><h2 class="hub-h" id="hub-h">What do you want to change?</h2>
+    return `${supportNudge()}${vipNudge()}<section class="hub" aria-labelledby="hub-h"><div class="hub-top"><h2 class="hub-h" id="hub-h">What do you want to change?</h2>
+        <button type="button" class="btn small quiet" data-act="discard" data-hub-reset disabled title="Back to the values in the save. You can undo this.">${ic('refresh')}<span>Reset</span></button></div>
       ${paCard(s)}
       <ul class="hub-grid" role="list">${TASKS.map(([id, title, line, icon, tab, sub, counts]) => `
         <li><button type="button" class="task${id === 'fix' ? ' is-fix' : ''}" data-act="tab" data-tab="${tab}"${sub ? ` data-sub="${sub}"` : ''} id="task-${id}" aria-describedby="task-${id}-d">
@@ -32352,6 +32353,7 @@
     n['world-lucia'] = worldWho(d.world, 'lucia'); n['world-jason'] = worldWho(d.world, 'jason');   // the Lucia and Jason columns (1.53.0)
     for (const k of Object.keys(d.stats)) n[stunt.has(k) ? 'completion' : feat.has(k) ? 'stats' : 'all']++;
     for (const el of $$('[data-count]')) el.textContent = n[el.dataset.count] || '';
+    for (const b of $$('[data-hub-reset]')) b.disabled = !dirty(slotOf(S.slot));
     for (const o of $$('[data-sec-select] option')) o.textContent = T(o.dataset.name) + (n[o.value] ? ` (${n[o.value]})` : '');
   }
 

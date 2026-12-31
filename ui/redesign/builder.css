@@ -5,7 +5,7 @@
 /* ---- the card on the tab */
 .mb-page.mx-page { max-width: 68rem; }
 .mb-open { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: center; gap: var(--sg-space-5); margin-block-start: var(--sg-space-4); padding: var(--sg-space-5) var(--sg-space-6);
-  overflow: hidden; border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-lg); background: radial-gradient(38rem 18rem at 82% 110%, rgb(250 40 137 / .16), transparent 70%), var(--sg-surface-1); }
+  overflow: hidden; border: 1px solid var(--sg-line-2); border-radius: var(--sg-radius-lg); background: radial-gradient(38rem 18rem at 82% 110%, rgb(56 189 248 / .16), transparent 70%), var(--sg-surface-1); }
 .mb-open h3 { margin: 0 0 var(--sg-space-2); font: var(--sg-display-weight) calc(var(--sg-display-scale) * 1.75rem)/1.1 var(--sg-font-display); font-stretch: var(--sg-display-stretch); }
 .mb-open p { margin: 0 0 var(--sg-space-4); color: var(--sg-text-2); }
 .mb-open .mb-now { color: var(--sg-text-1); font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -52,7 +52,7 @@
 .mb-item { display: grid; grid-template-columns: 3.2rem minmax(0, 1fr) auto; align-items: center; gap: var(--sg-space-2); width: 100%; min-height: 3rem; padding: .3rem .5rem; border: 0; border-radius: var(--sg-radius-md); background: none; text-align: start; font-weight: 600; }
 .mb-item > small { color: var(--sg-text-3); font-weight: 500; font-size: .72rem; font-variant-numeric: tabular-nums; }
 .mb-item:hover { background: rgb(255 255 255 / .05); }
-.mb-item[aria-pressed="true"] { background: rgb(253 93 98 / .14); }
+.mb-item[aria-pressed="true"] { background: rgb(14 165 233 / .14); }
 .mb-shape { display: grid; place-items: center; width: 3.2rem; height: 2.4rem; border-radius: 8px; background: var(--sg-surface-sunken); color: var(--sg-flamingo); }
 .mb-shape svg { width: 2.3rem; height: 1.75rem; fill: currentColor; }
 .mb-thumb { width: 3.2rem; height: 2.2rem; overflow: hidden; border-radius: 6px; background: var(--sg-surface-sunken); }
@@ -89,7 +89,7 @@
 
 /* ---- ready maps, tracks, races */
 .mbs .mb-mode button { min-height: 2rem; white-space: nowrap; }
-.mbs .mb-mode button[aria-pressed="true"] { background: #ff93bc; color: #1a0b12; }
+.mbs .mb-mode button[aria-pressed="true"] { background: #a5e0ff; color: #1a0b12; }
 .mb-lead { margin-block: var(--sg-space-2) var(--sg-space-3); }
 .mb-maps { display: grid; gap: var(--sg-space-2); margin-block-end: var(--sg-space-4); }
 .mb-map { display: grid; gap: 2px; padding: .4rem .4rem .6rem; border: 1px solid var(--sg-line-1); border-radius: var(--sg-radius-md); background: var(--sg-surface-2); text-align: start; transition: border-color var(--sg-dur-fast) var(--sg-ease-out), background-color var(--sg-dur-fast) var(--sg-ease-out); }
@@ -108,7 +108,7 @@
 .mbs .mb-list .st-note { margin-block: var(--sg-space-1) var(--sg-space-3); }
 .mbs .mb-list .st-gh { margin-block: var(--sg-space-2) var(--sg-space-1); }
 .mb-item.mb-race { grid-template-columns: minmax(0, 1fr) auto; min-height: 2.6rem; }
-.mbs .mb-go { border-color: transparent; background: #ff93bc; color: #1a0b12; }
+.mbs .mb-go { border-color: transparent; background: #a5e0ff; color: #1a0b12; }
 .mbs .mb-go:hover { filter: brightness(1.08); }
 
 /* ---- the test drive: the view alone, with its dials */

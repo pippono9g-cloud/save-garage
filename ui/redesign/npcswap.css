@@ -353,9 +353,9 @@
 }
 .ns-stage-btn:hover { background: rgb(255 255 255 / .08); color: #fff; }
 .ns-stage-btn[aria-pressed="true"] {
-  background: rgb(250 40 137 / .22);
-  border-color: rgb(250 40 137 / .55);
-  color: #ffd7ea;
+  background: rgb(56 189 248 / .22);
+  border-color: rgb(56 189 248 / .55);
+  color: #dff3ff;
 }
 .ns-stage-hd {
   font-size: .68rem;
@@ -615,9 +615,9 @@
   height: 22px;
   margin-top: -8px;
   border-radius: 3px;
-  background: linear-gradient(180deg, #ff3d97, #ff8547);
+  background: linear-gradient(180deg, #5cc8ff, #0ea5e9);
   border: 1.5px solid #fff;
-  box-shadow: 0 2px 8px rgb(255 46 136 / .55);
+  box-shadow: 0 2px 8px rgb(56 189 248 / .55);
   cursor: grab;
   transition: transform .1s ease;
 }
@@ -638,9 +638,9 @@
   width: 10px;
   height: 22px;
   border-radius: 3px;
-  background: linear-gradient(180deg, #ff3d97, #ff8547);
+  background: linear-gradient(180deg, #5cc8ff, #0ea5e9);
   border: 1.5px solid #fff;
-  box-shadow: 0 2px 8px rgb(255 46 136 / .55);
+  box-shadow: 0 2px 8px rgb(56 189 248 / .55);
   cursor: grab;
 }
 /* Collapsible slider groups: click a heading to fold it away once that part is done */
@@ -667,7 +667,7 @@
   background: rgb(255 255 255 / .04);
 }
 .ns-sliders-table .cl-sl.is-on {
-  background: rgb(255 46 136 / .08);
+  background: rgb(56 189 248 / .08);
 }
 .ns-sliders-table .cl-sl label {
   font-size: .84rem;
@@ -680,7 +680,7 @@
 .ns-sliders-table .cl-sl input[type="range"] {
   width: 100%;
   margin: 0;
-  accent-color: #ff2e88;
+  accent-color: #38bdf8;
 }
 .ns-sliders-table .cl-sl-v {
   font-size: .8rem;
@@ -694,7 +694,7 @@
   padding: .18rem .35rem;
 }
 .ns-preview-content > header { padding: .85rem 1.15rem; border-bottom: 1px solid var(--sg-line-1); }
-.ns-preview-kicker { display: inline-block; background: linear-gradient(90deg, #ff6ac1, #2fd6ff); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: .7rem; letter-spacing: .14em; font-weight: 800; }
+.ns-preview-kicker { display: inline-block; background: linear-gradient(90deg, #38bdf8, #2fd6ff); -webkit-background-clip: text; background-clip: text; color: transparent; font-size: .7rem; letter-spacing: .14em; font-weight: 800; }
 .ns-preview-content h3 { margin: .2rem 0 .15rem; font-size: 1.25rem; letter-spacing: -.015em; }
 .ns-preview-content header p, .ns-preview-status { color: var(--sg-text-2); font-size: .82rem; line-height: 1.45; margin: 0; }
 .ns-preview-stage { position: relative; height: clamp(520px, 72vh, 740px); background: radial-gradient(62% 58% at 50% 42%, #2c2c34 0%, #19191f 58%, #0e0e13 100%); }
@@ -705,7 +705,7 @@
 .ns-preview-controls { display: flex; flex-wrap: wrap; gap: .4rem; padding: .15rem 1.15rem .75rem; }
 .ns-preview-controls button { flex: 1 1 auto; white-space: nowrap; padding: .48rem .6rem; background: var(--sg-surface-2); color: var(--sg-text-1); border: 1px solid var(--sg-line-2); border-radius: .65rem; font-size: .82rem; font-weight: 600; cursor: pointer; transition: border-color .14s ease, background .14s ease, box-shadow .14s ease; }
 .ns-preview-controls button:hover { border-color: rgb(47 214 255 / .55); }
-.ns-preview-controls button[aria-pressed="true"] { background: linear-gradient(135deg, rgb(255 46 136 / .2), rgb(47 214 255 / .12)); border-color: #ff6ac1; color: var(--sg-text-1); box-shadow: 0 0 0 1px rgb(255 106 193 / .45); font-weight: 700; }
+.ns-preview-controls button[aria-pressed="true"] { background: linear-gradient(135deg, rgb(56 189 248 / .2), rgb(47 214 255 / .12)); border-color: #38bdf8; color: var(--sg-text-1); box-shadow: 0 0 0 1px rgb(255 106 193 / .45); font-weight: 700; }
 .ns-preview-controls button[data-nsp-zoom] { flex: 0 0 2.5rem; font-size: 1.1rem; font-weight: 700; padding-inline: 0; }
 .ns-preview-meta { margin: .45rem 0 0; display: flex; flex-wrap: wrap; gap: .35rem; font-size: .78rem; color: var(--sg-text-2); }
 .ns-preview-meta span { padding: .15rem .45rem; border-radius: .4rem; background: var(--sg-surface-2); border: 1px solid var(--sg-line-1); }
