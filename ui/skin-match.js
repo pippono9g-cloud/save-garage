@@ -63,10 +63,13 @@
     return files.get(file);
   }
 
+  let names = null;                                          // looks whose model is filed under another id
+  const getNames = () => names ||= json('lookmodels.json').catch(() => ({}));
   async function part(who, id, side) {
     const own = async () => (await colours((await getManifest()).characters[who].base.file))[side];
     if (id === 'own') return own();
-    const file = (await getIndex()).looks?.[who]?.[id]?.base?.file;
+    const filed = (await getIndex()).looks?.[who];
+    const file = (filed?.[id]?.base || filed?.[(await getNames())[who]?.[id]]?.base)?.file;
     if (!file) return side === 'body' ? own() : null;
     const got = (await colours(file))[side];
     return got || (side === 'body' ? own() : null);        // a look without a body of its own keeps the character's
@@ -88,7 +91,7 @@
     const [state, word] = d <= SAME ? ['ok', 'Match'] : d <= NEAR ? ['near', 'Slightly different'] : ['off', 'Clearly different'];
     return `<span class="skin-rate"><span class="skin-verdict is-${state}">${word}</span><code>ΔE ${d.toFixed(1)}</code></span>`;
   };
-  const row = (title, look, bare) => `<span class="skin-title">${title}</span>${chip(look.face)}${chip(look.body)}${bare ? '<span></span>' : rate(look.face, look.body)}`;
+  const row = (title, look) => `<span class="skin-title">${title}</span>${chip(look.face)}${chip(look.body)}${rate(look.face, look.body)}`;
   const change = (side, from, to) => from === to
     ? `<p class="note"><span>${side}</span> <span>Same as saved</span> <code>${to}</code></p>`
     : `<p class="note skin-changed"><span>${side}</span> <span>Changes from saved</span> <code>${from} → ${to}</code> <code>ΔE ${distance(from, to).toFixed(1)}</code></p>`;
@@ -96,7 +99,7 @@
     const differs = now.face !== next.face || now.body !== next.body;
     return `<div class="skin-match-head"><strong>Skin colour</strong></div>`
       + `<div class="skin-grid"><span></span><span>Face</span><span>Body</span><span></span>`
-      + row('Saved now', now, none) + (none && !differs ? '' : row('After saving', next, none)) + `</div>`
+      + row('Saved now', now) + (none && !differs ? '' : row('After saving', next)) + `</div>`
       + (none ? '' : change('Face colour', now.face, next.face) + change('Body colour', now.body, next.body))
       + (unpicked && differs ? `<p class="note skin-changed">No look is picked. Saving now brings back the look in the downloaded save.</p>` : '')
       + (mixed ? `<p class="note skin-changed">Face and body come from different looks. In the game the skin tone may follow the face, not the body colour shown here.</p>` : '')
@@ -117,40 +120,43 @@
     if (got == null) {
       try {
         const next = await look(d.who, d.face, d.body), now = await look(d.who, d.nowFace || d.face, d.nowBody || d.body);
-        got = next && now ? {html: markup(now, next, d.toned === '1' || d.nowToned === '1', d.unpicked === '1', d.body !== 'own' && d.body !== d.face, d.none === '1'), body: next.body} : {html: ''};
+        got = next && now ? {html: markup(now, next, d.toned === '1' || d.nowToned === '1', d.unpicked === '1', d.body !== 'own' && d.body !== d.face, d.none === '1'), face: next.face, body: next.body} : {html: ''};
         done.set(key, got);
       } catch { return; }                                    // no models (offline): say nothing
     }
     if (!got.html || !box.isConnected) return;
     box.innerHTML = got.html;
     box.dataset.bodyHex = got.body;
+    box.dataset.faceHex = got.face;
     box.hidden = false;
     document.querySelectorAll('.skin-card').forEach(paint);
-    if (target?.who !== d.who || target.body !== got.body) { target = {who: d.who, body: got.body}; changed(); }
+    if (target?.who !== d.who || target.body !== got.body || target.face !== got.face) { target = {who: d.who, face: got.face, body: got.body}; changed(); }
   }
 
-  // each character's card: its face colour (facecolours.json, tools/gen_facecolours.py), and how far that is from the
-  // body in the box above ("After saving"); the "Matching body" filter asks the same (SGSkinMatch, app.js nsMatch)
-  let faces = null, target = null;
+  // each character's card: its face colour (facecolours.json) against the body in the box above ("After saving", else
+  // "Saved now"), and the colour of its body, if it has one (bodycolours.json), against the face there. The "Face
+  // matching" and "Body matching" filters ask the same (SGSkinMatch, app.js nsMatch). tools/gen_*colours.py
+  let faces = null, bodies = {}, target = null;
   const changed = () => document.dispatchEvent(new Event('vicelab:skin'));
-  fetch('facecolours.json').then(r => r.ok ? r.json() : null).then(got => { faces = got; if (got) { scan(); changed(); } }).catch(() => {});
-  window.SGSkinMatch = id => {
-    const hex = target && faces?.[target.who]?.[id];
-    return !!hex && distance(hex, target.body) <= SAME;
+  const read = file => fetch(file).then(r => r.ok ? r.json() : null).catch(() => null);
+  Promise.all([read('facecolours.json'), read('bodycolours.json')]).then(([f, b]) => { faces = f; bodies = b || {}; if (f) { scan(); changed(); } });
+  window.SGSkinMatch = (id, side) => {
+    const mine = target && (side === 'body' ? bodies : faces)?.[target.who]?.[id];
+    return !!mine && distance(mine, side === 'body' ? target.face : target.body) <= SAME;
   };
   function paint(tag) {
-    const hex = tag.dataset.hex, box = document.querySelector('[data-skin-match][data-body-hex]'), body = box?.dataset.bodyHex;
-    // two rows, the face and the body it is held against ("After saving" in the box above, else "Saved now"), and how
-    // far apart they are beside them
-    let out = `<span>Face</span>${chip(hex)}`;
-    if (body) {
-      const d = distance(hex, body), state = d <= SAME ? 'ok' : d <= NEAR ? 'near' : 'off';
-      out += `<span class="skin-de is-${state}" title="This face against the body colour">ΔE ${d.toFixed(1)}</span><span>Body</span>${chip(body)}`;
-    }
+    const hex = tag.dataset.hex, mine = tag.dataset.body, box = document.querySelector('[data-skin-match][data-body-hex]');
+    const apart = (a, b, what) => {
+      if (!b) return '<span></span>';
+      const d = distance(a, b), state = d <= SAME ? 'ok' : d <= NEAR ? 'near' : 'off';
+      return `<span class="skin-de is-${state}" title="${what}">ΔE ${d.toFixed(1)}</span>`;
+    };
+    let out = `<span>Face</span>${chip(hex)}${apart(hex, box?.dataset.bodyHex, 'This face against the body above')}`;
+    if (mine) out += `<span>Body</span>${chip(mine)}${apart(mine, box?.dataset.faceHex, 'This body against the face above')}`;
     if (tag.dataset.shown !== out) { tag.dataset.shown = out; tag.innerHTML = out; }
   }
   function tagCard(card) {
-    const who = card.querySelector('[data-who]')?.dataset.who, hex = faces?.[who]?.[card.dataset.nsid];
+    const who = card.querySelector('[data-who]')?.dataset.who, id = card.dataset.nsid, hex = faces?.[who]?.[id];
     const into = card.querySelector('.ns-card-txt');
     if (!into) return;
     card.dataset.skinSeen = '1';
@@ -158,6 +164,7 @@
     const tag = document.createElement('span');
     tag.className = 'skin-card';
     tag.dataset.hex = hex;
+    if (bodies[who]?.[id]) tag.dataset.body = bodies[who][id];
     into.appendChild(tag);
     paint(tag);
   }

@@ -89,7 +89,7 @@
 /* a card with a figure is tall enough for it, and a letter avatar stays beside the name */
 .ns-page .ns-card.has-fig { min-block-size: 11.5rem; }
 .ns-page .ns-card > .pa-av { grid-row: 1; align-self: start; }
-.skin-card .skin-de { grid-column: 3; grid-row: 1 / span 2; font-weight: 700; white-space: nowrap; }
+.skin-card .skin-de { font-weight: 700; white-space: nowrap; }
 .skin-card .skin-de.is-ok { color: #16a34a; }
 .skin-card .skin-de.is-near { color: #d97706; }
 .skin-card .skin-de.is-off { color: #e11d48; }

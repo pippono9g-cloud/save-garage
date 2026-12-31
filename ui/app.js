@@ -13688,13 +13688,13 @@
   // S.wd.who. The old places (Barber & salon's Character looks and its card, Tools & hair's model swap, the new
   // Wardrobe's sheet, Find a feature, Help, the Experimental options list) lead here (nsOpen).
   const NS_PAGE = 48;
-  const NS_FILTERS = [['all', 'All'], ['proven', 'Proven on console'], ['players', 'Confirmed by players'], ['body', 'With a body'], ['old', 'Older people'], ['match', 'Matching body']];
+  const NS_FILTERS = [['all', 'All'], ['proven', 'Proven on console'], ['players', 'Confirmed by players'], ['body', 'With a body'], ['old', 'Older people'], ['bodymatch', 'Body matching'], ['facematch', 'Face matching']];
   // 1.65.0 (kerosene-165): a character the player added ("Add a character (Kerosene)", p.custom) is shown
   // first, in its own group, above the catalogue; it matches the All filter and a search like any other look
   // 1.70.0 (npcplaces): and where the person is from (W.nsP, a row of its own), with any of the filters above
   const nsMatch = (p, f, place = 'all') => p.custom ? f === 'all' && place === 'all' : (place === 'all' || clGroup(p) === place)
-    && (f === 'all' || (f === 'match' ? !!globalThis.SGSkinMatch?.(p.id) : f === 'proven' ? clProven(p) : f === 'players' ? clPlayers(p) : f === 'old' ? NPL.old(p) : clBody(p)));
-  // ViceLab: the "Matching body" filter and its count follow the body colour, which skin-match.js works out after the draw
+    && (f === 'all' || (f === 'bodymatch' || f === 'facematch' ? !!globalThis.SGSkinMatch?.(p.id, f === 'bodymatch' ? 'body' : 'face') : f === 'proven' ? clProven(p) : f === 'players' ? clPlayers(p) : f === 'old' ? NPL.old(p) : clBody(p)));
+  // ViceLab: the matching filters and their counts follow the colours in the box above, which skin-match.js works out after the draw
   globalThis.document?.addEventListener?.('vicelab:skin', () => { if (S.tab === 'npcswap' && main.querySelector('.ns-filters')) wdRender(true); });
   // the groups in the list: the player's added characters first, then proven looks, the ones players confirmed, then each
   // place (1.70.0), the people with a body of their own first in it
