@@ -71,9 +71,9 @@
 .skin-verdict.is-near { color: #d97706; }
 .skin-verdict.is-off { color: #e11d48; }
 .skin-match .note { margin: .2rem 0 0; }
-.ns-card .skin-card { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; font-size: var(--sg-text-small, .85rem); }
+.ns-card .skin-card { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; align-items: center; gap: .1rem .45rem; font-size: var(--sg-text-small, .85rem); }
 .skin-card .skin-dot { width: .85rem; height: .85rem; }
-.skin-card .skin-chip { gap: .3rem; }
+.skin-card .skin-chip { gap: .3rem; flex-wrap: nowrap; white-space: nowrap; }
 
 /* the card's bigger face picture: a 3D close-up (face-live.js) */
 .npcf .npcf-big { inline-size: 18rem; }
@@ -89,3 +89,7 @@
 /* a card with a figure is tall enough for it, and a letter avatar stays beside the name */
 .ns-page .ns-card.has-fig { min-block-size: 11.5rem; }
 .ns-page .ns-card > .pa-av { grid-row: 1; align-self: start; }
+.skin-card .skin-de { grid-column: 3; grid-row: 1 / span 2; font-weight: 700; white-space: nowrap; }
+.skin-card .skin-de.is-ok { color: #16a34a; }
+.skin-card .skin-de.is-near { color: #d97706; }
+.skin-card .skin-de.is-off { color: #e11d48; }

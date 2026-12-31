@@ -139,13 +139,14 @@
     return !!hex && distance(hex, target.body) <= SAME;
   };
   function paint(tag) {
-    const hex = tag.dataset.hex, body = document.querySelector('[data-skin-match][data-body-hex]')?.dataset.bodyHex;
-    let html = chip(hex);
+    const hex = tag.dataset.hex, box = document.querySelector('[data-skin-match][data-body-hex]'), body = box?.dataset.bodyHex;
+    // two rows, the face and the body it is held against ("After saving" in the box above, else "Saved now"), and how
+    // far apart they are beside them
+    let out = `<span>Face</span>${chip(hex)}`;
     if (body) {
       const d = distance(hex, body), state = d <= SAME ? 'ok' : d <= NEAR ? 'near' : 'off';
-      html += `<span class="skin-verdict is-${state}">ΔE ${d.toFixed(1)}</span><span class="skin-vs">from the body above</span>`;
+      out += `<span class="skin-de is-${state}" title="This face against the body colour">ΔE ${d.toFixed(1)}</span><span>Body</span>${chip(body)}`;
     }
-    const out = `<span>Face</span>${html}`;
     if (tag.dataset.shown !== out) { tag.dataset.shown = out; tag.innerHTML = out; }
   }
   function tagCard(card) {
