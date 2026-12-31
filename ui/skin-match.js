@@ -82,33 +82,92 @@
   };
   const distance = (a, b) => { const p = lab(a), q = lab(b); return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
 
-  const chip = (label, hex) => `<span class="skin-chip"><span class="skin-dot" style="background:${hex}"></span><span>${label}</span><code>${hex}</code></span>`;
-  function markup(face, body, toned) {
+  const chip = hex => `<span class="skin-chip"><span class="skin-dot" style="background:${hex}"></span><code>${hex}</code></span>`;
+  const rate = (face, body) => {
     const d = distance(face, body);
     const [state, word] = d <= SAME ? ['ok', 'Match'] : d <= NEAR ? ['near', 'Slightly different'] : ['off', 'Clearly different'];
-    return `<div class="skin-match-head"><strong>Skin colour</strong><span class="skin-verdict is-${state}">${word}</span><code>ΔE ${d.toFixed(1)}</code></div>`
-      + `<div class="skin-match-row">${chip('Face', face)}${chip('Body', body)}</div>`
+    return `<span class="skin-rate"><span class="skin-verdict is-${state}">${word}</span><code>ΔE ${d.toFixed(1)}</code></span>`;
+  };
+  const row = (title, look) => `<span class="skin-title">${title}</span>${chip(look.face)}${chip(look.body)}${rate(look.face, look.body)}`;
+  const change = (side, from, to) => from === to
+    ? `<p class="note"><span>${side}</span> <span>Same as saved</span> <code>${to}</code></p>`
+    : `<p class="note skin-changed"><span>${side}</span> <span>Changes from saved</span> <code>${from} → ${to}</code> <code>ΔE ${distance(from, to).toFixed(1)}</code></p>`;
+  function markup(now, next, toned, unpicked) {
+    const differs = now.face !== next.face || now.body !== next.body;
+    return `<div class="skin-match-head"><strong>Skin colour</strong></div>`
+      + `<div class="skin-grid"><span></span><span>Face</span><span>Body</span><span></span>`
+      + row('Saved now', now) + row('After saving', next) + `</div>`
+      + change('Face colour', now.face, next.face) + change('Body colour', now.body, next.body)
+      + (unpicked && differs ? `<p class="note skin-changed">No look is picked. Saving now brings back the look in the downloaded save.</p>` : '')
       + `<p class="note">An estimate from the preview models. Not confirmed on a PS5.</p>`
-      + (toned ? `<p class="note">The skin tone chosen below is not included in this check.</p>` : '');
+      + (toned ? `<p class="note">The chosen skin tone is not included in this check.</p>` : '');
   }
+
+  const look = async (who, face, body) => {
+    const [f, b] = [await part(who, face, 'head'), await part(who, body, 'body')];
+    return f && b ? {face: f, body: b} : null;
+  };
 
   async function fill(box) {
     box.dataset.done = '1';
-    const {who, face, body, toned} = box.dataset, key = [who, face, body, toned].join('|');
-    let html = done.get(key);
-    if (html == null) {
+    const d = box.dataset;
+    const key = [d.who, d.face, d.body, d.toned, d.nowFace, d.nowBody, d.nowToned, d.unpicked].join('|');
+    let got = done.get(key);
+    if (got == null) {
       try {
-        const [f, b] = [await part(who, face, 'head'), await part(who, body, 'body')];
-        html = f && b ? markup(f, b, toned === '1') : '';
-        done.set(key, html);
+        const next = await look(d.who, d.face, d.body), now = await look(d.who, d.nowFace || d.face, d.nowBody || d.body);
+        got = next && now ? {html: markup(now, next, d.toned === '1' || d.nowToned === '1', d.unpicked === '1'), body: next.body} : {html: ''};
+        done.set(key, got);
       } catch { return; }                                    // no models (offline): say nothing
     }
-    if (!html || !box.isConnected) return;
-    box.innerHTML = html;
+    if (!got.html || !box.isConnected) return;
+    box.innerHTML = got.html;
+    box.dataset.bodyHex = got.body;
     box.hidden = false;
+    document.querySelectorAll('.skin-card').forEach(paint);
   }
 
-  const scan = () => document.querySelectorAll('[data-skin-match]:not([data-done])').forEach(fill);
+  // each character's card: its face colour, and how far that is from the body in the box above ("After saving").
+  // Models are loaded only for cards scrolled into view, a few at a time.
+  const waiting = [];
+  let busy = 0;
+  function paint(tag) {
+    const hex = tag.dataset.hex, body = document.querySelector('[data-skin-match][data-body-hex]')?.dataset.bodyHex;
+    let html = chip(hex);
+    if (body) {
+      const d = distance(hex, body), state = d <= SAME ? 'ok' : d <= NEAR ? 'near' : 'off';
+      html += `<span class="skin-verdict is-${state}">ΔE ${d.toFixed(1)}</span><span class="skin-vs">from the body above</span>`;
+    }
+    const out = `<span>Face</span>${html}`;
+    if (tag.dataset.shown !== out) { tag.dataset.shown = out; tag.innerHTML = out; }
+  }
+  function next() {
+    while (busy < 3 && waiting.length) {
+      const card = waiting.shift();
+      if (!card.isConnected) continue;
+      busy++;
+      (async () => {
+        const who = card.querySelector('[data-who]')?.dataset.who;
+        const hex = who && await part(who, card.dataset.nsid, 'head');
+        const into = card.querySelector('.ns-card-txt');
+        if (!hex || !into || !card.isConnected) return;
+        const tag = document.createElement('span');
+        tag.className = 'skin-card';
+        tag.dataset.hex = hex;
+        into.appendChild(tag);
+        paint(tag);
+      })().catch(() => {}).finally(() => { busy--; next(); });
+    }
+  }
+  const seen = new IntersectionObserver(entries => {
+    for (const e of entries) if (e.isIntersecting) { seen.unobserve(e.target); waiting.push(e.target); }
+    next();
+  }, {rootMargin: '200px'});
+
+  const scan = () => {
+    document.querySelectorAll('[data-skin-match]:not([data-done])').forEach(fill);
+    document.querySelectorAll('.ns-card[data-nsid]:not([data-skin-seen])').forEach(card => { card.dataset.skinSeen = '1'; seen.observe(card); });
+  };
   new MutationObserver(scan).observe(document.documentElement, {childList: true, subtree: true});
   scan();
 })();

@@ -552,5 +552,13 @@
   "Clearly different": "ต่างกันชัด",
   "Body": "ตัว",
   "An estimate from the preview models. Not confirmed on a PS5.": "ค่าประมาณจากโมเดลในพรีวิว ยังไม่ได้ยืนยันบน PS5",
-  "The skin tone chosen below is not included in this check.": "การเทียบนี้ไม่รวมโทนสีผิวที่เลือกไว้ด้านล่าง"
+  "Saved now": "ที่บันทึกไว้ตอนนี้",
+  "After saving": "ถ้าบันทึกตอนนี้",
+  "Face colour": "สีหน้า",
+  "Body colour": "สีตัว",
+  "Same as saved": "เหมือนที่บันทึกไว้",
+  "Changes from saved": "ต่างจากที่บันทึกไว้",
+  "No look is picked. Saving now brings back the look in the downloaded save.": "ยังไม่ได้เลือกลุค ถ้าบันทึกตอนนี้จะกลับไปเป็นลุคในไฟล์ที่ดาวน์โหลดมา",
+  "The chosen skin tone is not included in this check.": "การเทียบนี้ไม่รวมโทนสีผิวที่เลือกไว้",
+  "from the body above": "จากสีตัวด้านบน"
 }

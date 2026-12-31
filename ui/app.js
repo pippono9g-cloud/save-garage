@@ -12205,10 +12205,19 @@
       ${pick.omitMarks ? 'checked' : ''} ${on && !pick.ownSkin ? '' : 'disabled'} aria-describedby="cl-marks-note-${who}">
       <span>${esc('Leave out the skin marks (experimental)')}</span></label>
       <p id="cl-marks-note-${who}" class="note cl-ownskin-note">${esc('Tick this if the skin looks sunburnt in the game. This face brings skin marks of its own, such as freckles, scars or shading, and on another skin they can turn it red. It fixed Bailey on a PS5. For this look it isn’t tested.')}</p>` : '';
-    // ViceLab: the looks the face and the body come from, for skin-match.js; a part not picked stays as the save has it
-    const skinFrom = g => picked && (whole || (parts.includes(g) && clHasPart(picked, g))) ? (g === 'face' && pick.faceFrom) || picked.id : pick?.restore ? 'own' : c?.now || 'own';
-    const [skinFace, skinBody] = [skinFrom('face'), skinFrom('body')];
-    const skinBox = skinFace === 'mixed' || skinBody === 'mixed' ? '' : `<div class="skin-match" data-skin-match data-who="${who}" data-face="${esc(skinFace)}" data-body="${esc(skinBody)}"${(pick?.custom || []).some(e => e.part === 'skin') ? ' data-toned="1"' : ''} hidden></div>`;
+    // ViceLab: the looks the face and the body come from, for skin-match.js, as saved now and as picked; edits go onto
+    // the downloaded save, so a part neither one changes is the download's
+    const skinFrom = (p, ps, g) => {
+      const look = p?.preset === 'own' ? null : p?.preset && list.find(x => x.id === p.preset);
+      if (look && (clWhole(look) || (ps.includes(g) && clHasPart(look, g)))) return (g === 'face' && p.faceFrom) || look.id;
+      return p?.restore || p?.preset === 'own' ? 'own' : c?.now || 'own';
+    };
+    const saved = clEdit(typeof slotOf === 'function' ? slotOf(S.slot)?.applied?.charLooks : null)[who];
+    const toned = p => (p?.custom || []).some(e => e.part === 'skin') ? '1' : '';
+    const skin = {face: skinFrom(pick, parts, 'face'), body: skinFrom(pick, parts, 'body'), toned: toned(pick),
+      'now-face': skinFrom(saved, saved?.parts || CL_PARTS, 'face'), 'now-body': skinFrom(saved, saved?.parts || CL_PARTS, 'body'), 'now-toned': toned(saved),
+      unpicked: !picked && !pick?.restore ? '1' : ''};
+    const skinBox = Object.values(skin).includes('mixed') ? '' : `<div class="skin-match" data-skin-match data-who="${who}"${Object.entries(skin).map(([k, v]) => ` data-${k}="${esc(v)}"`).join('')} hidden></div>`;
     return `${skinBox}<fieldset class="cl-parts"><legend>${esc('What to change')}</legend>${offered.map(p => `<label class="check">${box(p)}<span>${esc(partName(p))}</span>${covMark(p)}</label>`).join('')}${picked && !whole && !clBody(picked) ? `<p class="note cl-nobody-note">${esc(CL_NOBODY[who])}</p>` : ''}${picked && S.tab === 'npcswap' && pick.preset !== 'own' && !whole && !(pick.hairFrom && pick.faceFrom) ? `<p class="note cl-hairmix-note">${esc(CL_HAIR_MIX)}</p>` : ''}${marks}${scars}${burn}${whyNote}${hairNote}${wholeNote}${clAddPiecesHtml(who, picked, pick, on)}${clOwnSkinHtml(who, list, pick, on)}${clRedrawHtml(who, list, pick, on)}<p class="note cl-pickups-note">${esc(CL_PICKUPS[who])}</p></fieldset>`;
   }
   // why a picked look's clothes part is off (kodakoutfit): every generated look's outfit holds pieces only NPCs wear
