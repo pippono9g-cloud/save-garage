@@ -49,11 +49,11 @@ export function lodShare(pxWide, {px = LOD.px, min = LOD.min} = {}) {
 }
 // the share of the game's strands each tier keeps (03-hd-assets.md 1.3), and the strands drawn for each kept one
 export const DENSITY = Object.freeze({web: 0.25, hd: 0.6, hdp: 1});
-export const clonesFor = tier => (tier === 'web' ? 3 : tier === 'hd' ? 2 : 1);
+export const clonesFor = tier => (tier === 'web' || tier === 'enhance' ? 3 : tier === 'hd' ? 2 : 1);
 // the most triangles one hair file may draw, all its strand objects together (two per ribbon): fewer children where a
 // style would pass it, so the body, the hair and an outfit stay inside the frame's triangle budget (index.BUDGETS: 300k
 // web, 1.5M HD); phones get less. A strand itself is always drawn (children only are dropped).
-export const HAIR_TRIS = Object.freeze({web: 180000, hd: 700000, hdp: Infinity, phone: 120000});
+export const HAIR_TRIS = Object.freeze({web: 180000, hd: 700000, enhance: 700000, hdp: Infinity, phone: 120000});
 export function clonesWithin(tier, segs, {phone = false} = {}) {
   const most = clonesFor(tier), cap = phone ? Math.min(HAIR_TRIS.phone, HAIR_TRIS[tier] ?? HAIR_TRIS.web) : HAIR_TRIS[tier] ?? HAIR_TRIS.web;
   if (!(segs > 0) || !Number.isFinite(cap)) return most;
@@ -82,7 +82,7 @@ export function strandParams(index, count) {
 // the shader. View space throughout; iA/iB a segment's ends, cA/cB their colours, iW (widthA, widthB, tA, tB)
 const VERT = /* glsl */`
 attribute vec3 iA; attribute vec3 iB; attribute vec3 cA; attribute vec3 cB; attribute vec4 iW; attribute float iR; attribute vec2 iO;
-uniform vec2 sgRes; uniform float sgMinPx; uniform float sgWidth; uniform float sgTaper; uniform float sgHasOcc; uniform float sgLodWidth;
+uniform vec2 sgRes; uniform float sgMinPx; uniform float sgWidth; uniform float sgTaper; uniform float sgHasOcc; uniform float sgLodWidth; uniform float sgSpread;
 varying vec3 vCol; varying float vT; varying float vCov; varying vec3 vTan; varying vec3 vPos; varying float vSide; varying float vOcc; varying float vId;
 void main() {
   float k = float(gl_InstanceID % SG_CLONES);                 // 0: the strand itself, 1 and 2: its children
@@ -103,7 +103,7 @@ void main() {
   float wDraw = px < sgMinPx ? w * sgMinPx / max(px, 1e-6) : w;
   // children start close to their strand and spread towards the tip, each strand by its own amount (iR: 0..1)
   float r = fract(iR * (1.0 + k * 7.31));
-  float spread = max(wDraw * 1.2, w * 1.6) * (0.8 + 1.6 * r) * mix(0.35, 1.3, t);
+  float spread = max(wDraw * 1.2, w * 1.6) * (0.8 + 1.6 * r) * mix(0.35, 1.3, t) * sgSpread;
   p += side * (position.y * 0.5 * wDraw + sideOf * spread) + V * (sideOf * (r - 0.5) * w * 3.0);
   vCol = mix(cA, cB, s) * (1.0 + sideOf * (0.06 + 0.1 * r));
   vT = t + k * (0.05 + 0.12 * r);                              // children end a little sooner (the tip fade)
@@ -218,9 +218,9 @@ export function sharedUniforms(THREE) {
 // the material: msaa: the view (or picture) is drawn smoothed, so coverage goes through alpha to coverage; otherwise a
 // hashed alpha test. The colour of each covered sample replaces what was there; alpha is blended so hair over the body
 // stays opaque and hair over an empty background keeps soft edges in a transparent picture
-export function hairMaterial(THREE, shared, {msaa = true, width = 1, taper = 0.35, spec = 1, clones = 1} = {}) {
+export function hairMaterial(THREE, shared, {msaa = true, width = 1, taper = 0.35, spec = 1, spread = 1, clones = 1} = {}) {
   const U = THREE.UniformsUtils.merge([THREE.UniformsLib.lights, {
-    sgWidth: {value: width}, sgTaper: {value: taper}, sgSpec: {value: spec}, sgRim: {value: new THREE.Color(0, 0, 0)},
+    sgWidth: {value: width}, sgTaper: {value: taper}, sgSpec: {value: spec}, sgSpread: {value: spread}, sgRim: {value: new THREE.Color(0, 0, 0)},
     sgFade: {value: 1}, sgFadeSide: {value: 0}, sgStochastic: {value: 0}, sgSeed: {value: 0}, sgHasOcc: {value: 0}, sgLodWidth: {value: 1}}]);
   Object.assign(U, shared);
   const m = new THREE.ShaderMaterial({uniforms: U, vertexShader: VERT, fragmentShader: FRAG, lights: true, side: THREE.DoubleSide,
@@ -325,7 +325,16 @@ export async function buildHair(THREE, o, {shared, msaa = true, tier = 'web', ph
   // thinned at all, and the share it may draw while the view moves (LIVE_SEGS over the whole file's segments)
   const on = slot !== 'lashes' && ns >= LOD.strands, all = Math.max(segs, fileSegs || 0) * K;
   geo.userData.sgLod = {strands: ns, cum, w: wSum / Math.max(1, segs * 2), K, on, cap: on ? Math.min(1, liveSegs(phone) / all) : 1};
-  const mesh = new THREE.Mesh(geo, hairMaterial(THREE, shared, {msaa, clones: K}));
+  const enhanced = tier === 'enhance';
+  const mesh = new THREE.Mesh(geo, hairMaterial(THREE, shared, {
+    msaa,
+    clones: K,
+    ...(enhanced ? {spread: 0.62, taper: 0.24, spec: 1.25} : {}),
+  }));
+  if (enhanced) {
+    mesh.material.uniforms.sgFadeSide.value = 0.38;
+    mesh.material.uniforms.sgRim.value.setRGB(0.14, 0.12, 0.11);
+  }
   mesh.material.uniforms.sgHasOcc.value = O ? 1 : 0;
   mesh.name = o.name;
   mesh.position.copy(o.position); mesh.quaternion.copy(o.quaternion); mesh.scale.copy(o.scale);

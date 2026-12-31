@@ -43,7 +43,8 @@ export function readIndex(doc, base) {
       const layers = {};
       for (const [g, l] of Object.entries(x.base.mesh_layers || {}).slice(0, 64)) if (HEX16.test(g) && HEX8.test(l)) layers[g] = l;
       const hair = src(base, x.hair);
-      out[who][id] = {id, base: {web, hd: hd || null}, hair: hair ? {web: hair, hd: null} : null, layers,
+      const hairHd = src(base, x.hair?.hd);
+      out[who][id] = {id, look: Number.isInteger(x.look) ? x.look : null, model: typeof x.model === 'string' ? x.model : '', base: {web, hd: hd || null}, hair: hair ? {web: hair, hd: hairHd || null} : null, layers,
         ...(hair && (x.hair.pieces || []).some(p => p?.slot === 'hair') ? {strands: true} : {}),      // hair on the head, not brows alone
         skin: (Array.isArray(x.skin) ? x.skin : []).filter(r => r in SKIN_SLOTS)};
     }
@@ -68,4 +69,20 @@ export function charFor(player, npc) {
 export function underSkin(C, g) {
   if (!C?.skin?.length || !g?.body) return false;
   return C.skin.some(r => SKIN_SLOTS[r] === g.slot);
+}
+
+// PlayerPed stores a 32-bit joaat model hash; the asset index names its source model.
+export function modelHash(name) {
+  let h = 0;
+  for (const c of String(name).toLowerCase()) {
+    h = (h + c.charCodeAt(0)) >>> 0; h = (h + (h << 10)) >>> 0; h ^= h >>> 6;
+  }
+  h = (h + (h << 3)) >>> 0; h ^= h >>> 11; h = (h + (h << 15)) >>> 0;
+  return h.toString(16).padStart(8, '0');
+}
+export function swappedModel(index, who, hash) {
+  if (!HEX8.test(hash || '') || hash === modelHash('player_' + who)) return null;
+  const matches = Object.values(index?.[who] || {}).filter(x => x.model && modelHash(x.model) === hash);
+  // Multiple appearances share one ped model. A hash alone cannot select the correct look.
+  return matches.length === 1 ? matches[0] : null;
 }

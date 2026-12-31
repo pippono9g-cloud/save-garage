@@ -111,7 +111,7 @@ console.log(JSON.stringify({a: L.cleanLight({colour: 'red', intensity: 99, angle
   rl: L.rigLight({colour: '#ffffff', intensity: 10, angle: 90, height: 1}), args: [L.stageArgs({scene: 1}).scene, L.stageArgs({Scene: 1}, 's', 'r', 'c').camera, L.stageArgs('s', 'r', 'c').renderer]}));''' % URL['lighting'])
         self.assertEqual(out['a'], {'colour': '#ffffff', 'intensity': 10, 'angle': 180, 'height': -1})
         self.assertEqual(out['b'], {'colour': '#abcdef', 'intensity': 2.5, 'angle': 160, 'height': 0.3})
-        self.assertEqual((out['s']['mood'], out['s']['backdrop'], out['s']['colour'], len(out['s']['lights'])), ('neutral', 'room', '#1b222b', 3))
+        self.assertEqual((out['s']['mood'], out['s']['backdrop'], out['s']['colour'], len(out['s']['lights'])), ('neutral', 'room', '#ffffff', 3))
         self.assertEqual(out['plain'], {'kind': 'solid', 'colour': '#336699'})
         self.assertEqual(out['grad']['kind'], 'radial')
         self.assertNotEqual(out['grad']['inner'], out['grad']['outer'])

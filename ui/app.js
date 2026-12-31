@@ -48,7 +48,7 @@
     pair: ['texture-sunset-palms-1600.webp', '50% 50%'], download: ['extra-vice-city-sign-1600.webp', '40% 70%'],
     edit: ['texture-night-city-1600.webp', '50% 62%'], send: ['place-port-gellhorn-1600.webp', '30% 40%']};
   // the Edit step's sections, as round buttons: [tab, name, icon]; Overview shows Lucia, Jason and the bank
-  const SECTIONS = [['overview', 'Overview', 'gauge'], ['money', 'Money', 'cash'], ['ammo', 'Guns and ammo', 'gun'], ['consumables', 'Consumables', 'health'], ['wardrobe', 'Wardrobe and gear', 'shirt'], ['npcswap', 'NPC swap', 'user'], ['body', 'Body sliders', 'sliders'], ['garage', 'Garage', 'car'], ['stats', 'Stats', 'stats'],
+  const SECTIONS = [['overview', 'Overview', 'gauge'], ['money', 'Money', 'cash'], ['ammo', 'Guns and ammo', 'gun'], ['consumables', 'Consumables', 'health'], ['wardrobe', 'Wardrobe and gear', 'shirt'], ['npcswap', 'Character & Body', 'user'], ['garage', 'Garage', 'car'], ['stats', 'Stats', 'stats'],
     ['completion', 'Completion', 'checklist'], ['missions', 'Missions', 'flag'], ['world', 'World', 'world'], ['teleport', 'Teleport', 'pin'], ['builder', 'Map builder', 'cube'], ['all', 'All stats', 'search'], ['data', 'Save data', 'data'], ['trophies', 'Trophies', 'trophy'],
     ['fix', 'Fix a problem', 'wrench']];
   // 1.53.0: the Edit step opens on what people come to do, not on the save's parts (players asked where things live:
@@ -2976,6 +2976,7 @@
     w3dMount();                                  // the Wardrobe's 3D outfit view, moved into this drawing (or let go)
     gn3dMount();                                 // Weapon parts' gun in 3D, the same way
     b3dMount();                                  // Body sliders' approximate 3D preview (GitHub #465), the same way
+    nsPreviewMount();                            // the selected NPC, on the same page
     nw3Mount();                                  // the new Wardrobe (preview), moved into this drawing (or closed)
     fsMount();                                   // the Fursuit part, the same way
     ocatMount();                                 // the classic Outfit editor's NPC clothes catalogue, moved in (or let go)
@@ -5458,7 +5459,7 @@
     if (S.tab === 'money') return panelMoney(s);
     if (S.tab === 'wardrobe') return S.catalog?.failed ? failed(S.catalog.failed) : S.items[s.file]?.failed ? failed(S.items[s.file].failed) : panelWardrobe(s);
     if (S.tab === 'npcswap') return S.items[s.file]?.failed ? failed(S.items[s.file].failed) : S.items[s.file] ? panelNpcSwap(s) : loading('Reading this save…');
-    if (S.tab === 'body') return S.items[s.file]?.failed ? failed(S.items[s.file].failed) : S.items[s.file] ? panelBodySliders(s) : loading('Reading this save…');
+    if (S.tab === 'body') return S.items[s.file]?.failed ? failed(S.items[s.file].failed) : S.items[s.file] ? panelNpcSwap(s) : loading('Reading this save…');
     if (S.tab === 'garage') return S.garage[s.file]?.failed ? failed(S.garage[s.file].failed) : S.garage[s.file] ? panelGarage(s) : loading('Reading this save…');
     if (S.tab === 'teleport') return S.world[s.file]?.failed ? failed(S.world[s.file].failed) : S.world[s.file] ? panelTeleport(s) : loading('Reading this save…');
     if (S.tab === 'builder') return S.world[s.file]?.failed ? failed(S.world[s.file].failed) : S.world[s.file] ? panelBuilder(s) : loading('Reading this save…');
@@ -7735,6 +7736,30 @@
       // 1.60.0 (npcdress): the model the character is dressed as ({id, name, staged} | {mixed} | {own}, label: "Dressing
       // Lucia as Mandy" in English), the model picker (Character looks' own actions, ndPick), and Wear it now over an NPC
       // look (kits [[id, state]] or null to take it back; answers whether it was staged) with what is staged
+      // Read the saved PlayerPed model too, even when Advanced model swap was never opened.
+      playerModel: () => {
+        const f = file(), slot = slotOf(f);
+        if (!slot) return null;
+        if ((!MC.data[f] || MC.ref[f] !== slot.applied) && !MC.busy[f]) void mcLoad(slot);
+        const picked = draftOf(f).mmChar?.model, r = MC.data[f];
+        const id = picked?.id || r?.model;
+        if (!id) return null;
+        return {id, name: picked?.name || r?.modelName || id, staged: !!picked};
+      },
+      // Live or saved Body sliders (matches Character & Body preview).
+      bodySliders: who => {
+        const f = file(), slot = slotOf(f);
+        if (!slot || !['lucia', 'jason'].includes(who)) return null;
+        const R = S.items[f]?.charLooks, saved = clNowOf(slot, R, who) || R?.characters?.[who];
+        const pick = clEdit(draftOf(f).charLooks)[who];
+        const kits = {...(pick?.restore || pick?.resetShape ? {} : saved?.shape), ...(pick?.restore ? {} : pick?.shape || {})};
+        const values = {};
+        for (const x of R?.sliders || []) {
+          const opt = x.opts?.find(o => o[1] === kits[x.id]);
+          if (opt && Number.isFinite(opt[0])) values[x.name] = opt[0];
+        }
+        return Object.keys(values).length ? values : null;
+      },
       npcLook: who => { const x = ndLook(file(), who); return x ? {...x, label: ndLabel(who, x), pieces: [...(oeChar(file(), who)?.current?.lookPieces || [])]} : null; },
       pickModel: (who, id) => ndPick(who, id || ''),
       wearNow: (who, kits) => { const f = file(); if (!f || !['lucia', 'jason'].includes(who)) return false; const ok = ndWear(f, who, kits); if (ok) wdRender(false); return ok; },
@@ -12516,7 +12541,12 @@
       const staged = x.id in sh, kit = staged ? sh[x.id] : resetting ? '' : has[x.id] || '', i = x.opts.findIndex(o => o[1] === kit), zero = Math.max(0, x.opts.findIndex(o => o[0] === 0));
       // the name in the language as one key ("Muscle: back"; a lone "back" would be another text's), split for the row
       const [g, part] = x.name.split(': '), tn = T(x.name), [tg, tp] = tn !== x.name && tn.split(': ').length === 2 ? tn.split(': ').map(y => y.trim()) : [T(g), part];
-      const head = g !== grp ? `<div class="cl-sl-g" data-no-i18n>${esc(tg)}</div>` : '';
+      const gkey = `slg-${who}-${String(g).toLowerCase().replace(/\W+/g, '-')}`;
+      const head = g !== grp
+        ? (full
+          ? `${grp ? '</details>' : ''}<details class="cl-sl-grp" data-keep="${gkey}" ${(S.keep[gkey] ?? true) ? 'open' : ''}><summary class="cl-sl-g" data-no-i18n><span>${esc(tg)}</span>${ic('chevron-down')}</summary>`
+          : `<div class="cl-sl-g" data-no-i18n>${esc(tg)}</div>`)
+        : '';
       grp = g;
       const val = i >= 0 ? clAmt(x.opts[i][0]) : staged ? T('taken out') : '·', note = staged ? '' : i >= 0 ? T('in the save') : '';
       const nm = /^control [0-9a-f]{8}$/.test(part || '') ? `${esc(T('Control'))} ${esc(part.slice(8))}` : esc(tp || tg);   // a control the game doesn't name: its code
@@ -12526,7 +12556,7 @@
         <output class="cl-sl-v" data-no-i18n>${esc(val)}</output><span class="cl-sl-n">${esc(note)}</span>
         <button type="button" class="btn small quiet cl-sl-x" data-act="cl-sl-x" data-who="${who}" data-layer="${x.id}" ${on && (staged || i >= 0) ? '' : 'disabled'} aria-label="${esc(T(staged ? 'Undo this slider' : 'Take this out of the save'))}" title="${esc(T(staged ? 'Undo this slider' : 'Take this out of the save'))}">${ic('x')}</button>${help ? `
         <p class="cl-sl-d" id="${hid}" data-no-i18n>${help}</p>` : ''}</div>`;
-    }).join('');
+    }).join('') + (full && grp ? '</details>' : '');
     const state = n ? `<span class="of-srow-state is-on">${esc(T(`${nf.format(n)} ${n === 1 ? 'slider' : 'sliders'} set. Written when you save.`))}</span><button type="button" class="btn small quiet" data-act="cl-sl-clear" data-who="${who}">${esc('Undo all sliders')}</button>` : '';
     // 1.61.0 (lookback; luniipaws: "How do I revert the body scaling back to normal?"): shown with the sliders closed too
     const wipe = Object.keys(has).length ? `<button type="button" class="btn small quiet" data-act="cl-sl-clear" data-all="save" data-who="${who}" ${on ? '' : 'disabled'}>${esc('Take every slider out of the save')}</button>` : '';
@@ -12544,12 +12574,25 @@
         <button type="button" class="btn small" data-act="cl-sl-paste" data-who="${who}" ${on ? '' : 'disabled'}>${esc('Use this code')}</button><button type="button" class="btn small quiet" data-act="cl-sl-copy" data-who="${who}">${ic('copy')}<span>${esc('Copy my body code')}</span></button></div>` : ''}
       ${open ? `<p class="note cl-sl-scale">${esc(CL_SL_SCALE)}</p>${full && S.wd.body3d ? `<div class="b3d-filters">${B3_REGIONS.map(r => `<button type="button" class="btn small quiet" data-act="bs-region" data-b3d-region="${r}">${esc(T(r))}</button>`).join('')}</div>` : ''}<div class="cl-sl-list">${rows}</div><p class="note">${esc('Extreme values look extreme in the game, and clothes stretch with the body. To go back, take the sliders out of the save or put the own look back.')}</p>` : ''}</section>`;
   }
+  // While a body slider is dragged only its number follows: moving the 3D models on every step made the bar stutter.
+  // They take the amount once the slider rests for a moment (or at once when it is let go).
+  const CL_SL_WAIT = {ms: 200, timer: 0};
+  function clSlSoon(el, live) {
+    clearTimeout(CL_SL_WAIT.timer);
+    CL_SL_WAIT.timer = setTimeout(() => {
+      if (!el.isConnected) return;
+      if (NSP.instance) void nsPreviewMount(live);
+      b3dInput(el);
+    }, CL_SL_WAIT.ms);
+  }
   function onCharLooksSlider(el, done) {
     const s = slotOf(S.slot), who = el.dataset.who, R = s && S.items[s.file]?.charLooks, x = (R?.sliders || []).find(y => y.id === el.dataset.clSlider), o = x?.opts[+el.value];
     if (!s || !['lucia', 'jason'].includes(who) || !o) return;
     const out = el.parentElement?.querySelector('.cl-sl-v');
     if (out) out.textContent = clAmt(o[0]);
-    if (!done || !wdExp()) return;
+    if (!done) { clSlSoon(el, {who, id: x.id, kit: o[1]}); return; }
+    if (CL_SL_WAIT.timer) clearTimeout(CL_SL_WAIT.timer);   // let go: the draft and both previews are written below
+    if (!wdExp()) return;
     const c = R.characters?.[who], d = draftOf(s.file);
     if (!c || c.problem) return;
     if (c.now === 'own' && c.own && !Object.keys(c.shape || {}).length) clKeep(s.file, who, c.own);   // the own look, kept before the first slider is written
@@ -12560,6 +12603,13 @@
     // 1.69.0 (GitHub #506): a slider moved after Reset keeps the reset: the sliders the download holds go out with it
     const gone = resetShape ? Object.fromEntries(Object.keys(c.shape || {}).map(k => [k, ''])) : {};
     d.charLooks[who] = {...keep, shape: {...gone, ...(pk.shape || {}), [x.id]: o[1]}};
+    if (el.closest?.('.ns-sliders-table')) {
+      // Update in place inside Character & Body Studio so dragging never snaps back or jumps scroll.
+      el.closest('.cl-sl')?.classList.add('is-on');
+      renderPending(); renderCounts(); dkSchedule();
+      if (NSP.instance) void nsPreviewMount();
+      return;
+    }
     wdRender(true);
     const slider = $(`#cl-sl-${CSS.escape(who)}-${CSS.escape(x.id)}`);
     slider?.focus({preventScroll: true});
@@ -13479,6 +13529,24 @@
   // JSON dump into a look (no save read or write); the panel (nsAddCharHtml) and its listeners live with
   // NPC swap, but the request itself is made here, next to the other Character looks requests, so the NPC swap section
   // asks no /api route of its own (test_npcswap_159).
+  let addcPreviewTimer = 0, addcPreviewSerial = 0;
+  function addcPreview(who) {
+    clearTimeout(addcPreviewTimer);
+    const ticket = ++addcPreviewSerial, A = S.wd.addc ||= {}, text = String(A.text || '').trim();
+    A.preview = null; A.previewWho = who;
+    if (!text) { nsPreviewMount(); return; }
+    addcPreviewTimer = setTimeout(async () => {
+      try {
+        const r = await api('/api/charlooks/custom', {previewOnly: true, who, dump: text, name: A.name || ''});
+        if (ticket !== addcPreviewSerial || A.text.trim() !== text) return;
+        A.preview = r.ok ? r.look : {name: 'Character code', problem: 'The code could not be read. Check that the complete code was pasted.'};
+      } catch {
+        if (ticket !== addcPreviewSerial) return;
+        A.preview = {name: 'Character code', problem: 'The code preview could not load. Try pasting it again.'};
+      }
+      nsPreviewMount();
+    }, 450);
+  }
   async function addcAdd(who) {
     const A = S.wd.addc ||= {}, box = $(`[data-addc-text][data-who="${CSS.escape(who)}"]`);
     if (box) A.text = box.value;
@@ -13708,7 +13776,7 @@
   // 1.65.0 (kerosene-165): Add a character (Kerosene)'s textarea, name and Add button (nsAddCharHtml)
   document.addEventListener('input', e => {
     const el = e.target;
-    if (el.matches?.('[data-addc-text]')) (S.wd.addc ||= {}).text = el.value;
+    if (el.matches?.('[data-addc-text]')) { (S.wd.addc ||= {}).text = el.value; addcPreview(el.dataset.who); }
     else if (el.matches?.('[data-addc-name]')) (S.wd.addc ||= {}).name = el.value;
   });
   document.addEventListener('submit', e => {
@@ -13838,10 +13906,73 @@
     const pickHtml = `<section class="group ns-pick" aria-labelledby="ns-pick-h"><div class="ns-pick-head"><h3 id="ns-pick-h">${esc(who === 'jason' ? 'Who should Jason look like?' : 'Who should Lucia look like?')}</h3></div>
         ${back}${pierce}${clPartsHtml(who, list, pick, on || !!pick, c)}${nsWearHtml(who, list, pick, cw?.now, on)}
         ${list.length ? nsList(s, who, list, pick, cw?.now, on) : `<p class="note">${esc('No character looks for this body yet.')}</p>`}
-        <div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p><p class="cl-revert">${esc(CL_REVERT_NOTE)}</p><p>${esc(CL_REVERT_FIX)}</p></div></section>${nsToneHtml(s, who, R, pick, on)}${nsPierceHtml(s, who, pick, on)}${nsNailsHtml(s, who, R, pick, on)}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
+        <div class="note cl-after">${clSteps(clAuto(s))}<p>${esc(CL_STEP_WRONG)}</p><p class="cl-revert">${esc(CL_REVERT_NOTE)}</p><p>${esc(CL_REVERT_FIX)}</p></div></section>${nsPierceHtml(s, who, pick, on)}${nsNailsHtml(s, who, R, pick, on)}${nsHashHtml(s, who, c, pick, on)}${nsAddCharHtml(s, who, on)}`;
     // 1.59.1: the body sliders (Character looks' own block and actions) in the play-as hub too; 1.62.0: in Body sliders,
     // their own section, with a link here where they were (bsLink)
-    return wrap(top + whoHtml + pickHtml + bsLink(who, c, on || !!pick) + nsAdvanced(s, who));
+    const toneHtml = nsToneHtml(s, who, R, pick, on);
+    const slidersHtml = (R.sliders?.length || toneHtml) ? `<section class="ns-sliders-table" aria-label="Body sliders">${toneHtml}${R.sliders?.length ? clSliders(s, who, R, c, pick, on || !!pick, true) : ''}</section>` : '';
+    return `<div class="ns-workspace">
+      <div class="ns-who-top">${whoHtml}</div>
+      <div class="ns-studio-row">
+        <aside class="ns-preview" aria-label="Character preview"><div data-ns-preview></div></aside>
+        ${slidersHtml}
+      </div>
+      <div class="ns-page ns-picker-row">${pickHtml + top + nsAdvanced(s, who)}</div></div>`;
+  }
+  // Keep the canvas alive through page redraws; a new selection cancels the previous load.
+  const NSP = {module: null, run: null, instance: null, index: null};
+  async function nsPreviewMount(liveSlider = null) {
+    const slot = main.querySelector('[data-ns-preview]');
+    if (!slot) { NSP.instance?.dispose(); NSP.instance = null; return; }
+    if (!NSP.module) {
+      if (!NSP.run) NSP.run = Promise.all([import('./npc-preview.js' + m3dVer() + '&vl=perf1'), import('./wardrobe/viewer-npc.js' + m3dVer() + '&vl=perf1')])
+        .then(([preview, models]) => { NSP.module = {preview, models}; })
+        .catch(() => { const el = main.querySelector('[data-ns-preview]'); if (el) el.textContent = T('Preview could not load. Reload to try again.'); })
+        .finally(() => { NSP.run = null; if (NSP.module) nsPreviewMount(); });
+      return;
+    }
+    const s = slotOf(S.slot); if (!s) return;
+    if (!OE.data[s.file]) void oeLoad(s.file);
+    const who = S.wd.who === 'jason' ? 'jason' : 'lucia', look = ndLook(s.file, who), host = nw3Host();
+    const pick = clEdit(draftOf(s.file).charLooks)[who], model = host.playerModel(), N = NSP.module.models;
+    const R = S.items[s.file]?.charLooks, saved = clNowOf(s, R, who) || R?.characters?.[who];
+    const code = S.wd.addc?.previewWho === who ? S.wd.addc.preview : null;
+    const preset = code || (R?.presets?.[who] || []).find(p => p.id === look?.id);
+    const swapped = model && !['player_lucia', 'player_jason'].some(n => N.modelHash(n) === model.id);
+    const codeShape = Object.fromEntries((R?.sliders || []).flatMap(x => { const kit = x.opts?.find(o => preset?.bodyKits?.includes(o[1])); return kit ? [[x.id, kit[1]]] : []; }));
+    const livePick = liveSlider?.who === who ? {...pick, shape: {...(pick?.shape || {}), [liveSlider.id]: liveSlider.kit}} : pick;
+    const toneList = (Array.isArray(R?.tones) ? R.tones : []).filter(t => Array.isArray(t) && t[0] && t[1]);
+    const skinEntry = (pick?.custom || []).find(e => e.part === 'skin') || (clEdit(s.applied?.charLooks)[who]?.custom || []).find(e => e.part === 'skin');
+    const skinHex = skinEntry ? (toneList.find(t => t[0] === skinEntry.hash)?.[1] || '') : '';
+    const choice = {who, id: code ? code.id || '' : look?.id || '', name: code ? code.name : swapped ? model.name : preset?.name || whoName(who),
+      codePreview: !!code, codeModel: preset?.previewModel || (preset?.custom ? preset.model : ''), sourceLook: preset?.sourceLook,
+      kitCounts: preset?.kitCounts || null, bodyKitCount: preset?.bodyKits?.length || 0, problem: code?.problem,
+      hash: !code && swapped ? model.id : '', own: !code && !swapped && !!look?.own, staged: !!(pick || model?.staged),
+      face: preset?.model ? npcfUrl(preset.model) : '', base: w3dChar(who),
+      assets: S.models3d?.assets,
+      skinTone: skinHex ? '#' + skinHex : '',
+      shape: NSP.module.preview.shapeAmounts(R?.sliders, saved?.shape, code ? {shape: codeShape} : livePick),
+      pieces: (draftOf(s.file).npcDress?.[who]?.kits?.map(k => k[0]) || oeChar(s.file, who)?.current?.kits?.map(k => k.id) || [])
+        .map(id => w3dItem(who, id)).filter(g => g?.src?.web && !g.hair),
+      fallback: B3D_PLAIN[who].map(id => w3dItem(who, id)).filter(Boolean)};
+    if (!NSP.instance) NSP.instance = NSP.module.preview.create({loadViewer: m3dModule, loadBody: () => import('./body-preview.js' + m3dVer() + '&vl=perf1'), loadStances: () => import('./wardrobe/viewer-stances.js' + m3dVer()), escape: esc, translate: T,
+      loadIndex: async signal => {
+        if (!S.models3d) await m3dLoad();
+        const a = S.models3d?.assets, base = a?.base;
+        if (!base) return null;
+        if (NSP.index?.base === base) return NSP.index.value;
+        const r = await fetch(new URL(a.npc || N.INDEX, base), {signal, credentials: 'omit', referrerPolicy: 'no-referrer'});
+        if (!r.ok) return null;
+        const value = N.readIndex(await r.json(), base); NSP.index = {base, value}; return value;
+      },
+      resolve: (index, c) => {
+        if (c.problem) return null;
+        const entry = index?.[c.who]?.[c.id];
+        if (c.codeModel) return entry || NSP.module.preview.codeModel(index, c.who, c.codeModel, c.sourceLook);
+        if (c.hash) return entry?.model && N.modelHash(entry.model) === c.hash ? entry : N.swappedModel(index, c.who, c.hash);
+        return c.own ? c.base : entry;
+      }});
+    void NSP.instance.update(slot, choice);
   }
   // open NPC swap (for a character, or at its Advanced part); on another step it opens the Edit step first
   function nsOpen(who, adv) {
@@ -13935,6 +14066,7 @@
     // 1.60.0 (kodakoutfit): from the clothes part's note to Wear it now with this look (the Outfit editor's card)
     if (a === 'ns-dress') { if (who) W.who = who; findGo({tab: 'wardrobe', wd: 'editor'}); return; }
     if (!who) return;
+    if (a === 'ns-use' || a === 'ns-who') { ++addcPreviewSerial; clearTimeout(addcPreviewTimer); if (W.addc) W.addc.preview = null; }
     if (a === 'ns-who') { W.who = who; W.nsLimit = NS_PAGE; wdRender(true); $(`[data-act="ns-who"][data-who="${CSS.escape(who)}"]`)?.focus({preventScroll: true}); return; }
     if (a === 'ns-code') {                           // 1.70.0: the code in the search moves to Add a character's box
       (S.wd.addc ||= {}).text = S.wd.nsQ || ''; S.wd.addc.r = null;
@@ -23149,7 +23281,7 @@
   // the studio's search box, and Escape out of a part list
   document.addEventListener('input', e => {             // 1.57.0 PLATES: the plate pictures' search
     if (e.target?.dataset?.gaDrive !== undefined) { gaDriveSlide(e.target); return; }   // the Garage's drive slider while it moves
-    if (e.target?.dataset?.clSlider !== undefined && e.target.type === 'range') { onCharLooksSlider(e.target, false); b3dInput(e.target); return; }   // Character looks: a body slider's amount, while dragging (the 3D preview follows it live)
+    if (e.target?.dataset?.clSlider !== undefined && e.target.type === 'range') { onCharLooksSlider(e.target, false); return; }   // Character looks: a body slider's amount, while dragging (the 3D preview follows once it rests: clSlSoon)
     const el = e.target;
     if (!el.matches?.('[data-ge-plq]')) return;
     S.ga.ge.plq = el.value;
@@ -34549,7 +34681,7 @@
   // hidden and the job needs them (ALERT_STAGES) or ends. The words are the job box's own (STAGE).
   const ALERT_STAGES = ['need_power', 'choose_account', 'waiting_console', 'pair_waiting_console', 'pair_key_retry'];
   const ALERT_SHORT = {key_rate_wait: 'Waiting for GarlicSaves’ limit', key_gate: 'Waiting for GarlicSaves', console_connected: 'PS5 connected'};
-  const ALERT_TITLE = 'Save Garage';                          // index.html's <title>, as i18n.js sets it
+  const ALERT_TITLE = 'ViceLab';                              // personal dev build title
   const JA = {last: null, seenEnd: '', on: null, watching: false};
   const canAlert = () => typeof Notification !== 'undefined' && window.isSecureContext !== false;
   const alertsOn = () => {

@@ -79,6 +79,51 @@ export function create(ctx = {}) {
   const mk = {id: '', job: 0, tex: null};         // the make-up asked for, and its picture
   let view = null, hairShared = null, hairLod = null, cache = null, queue = null, slicer = null;
   let who = '', shape = '', quality = 'web', framed = false, built = 0, stage = null, disposed = false;
+  let bodyCtl = null, bodyPoseApply = null, bodyFitChest = null, bodyWho = '', bodySig = '';
+  const bodySlidersOf = w => { try { return host.bodySliders?.(w) || null; } catch { return null; } };
+  function fitWornChest() {
+    if (!bodyFitChest || !view?.base || who !== 'lucia') return;
+    const garments = [];
+    for (const s of slots.values()) {
+      const p = String(s?.item?.part || s?.part || '').toLowerCase();
+      if (['top', 'tops', 'outer', 'full'].includes(p) && s?.root) garments.push(s.root);
+    }
+    if (garments.length) {
+      try { bodyFitChest(view.base.root, garments, view.base.bones); } catch { /* ignore */ }
+    }
+    // Keep covered torso skin slightly tucked behind tight tops when chest sliders are pushed high.
+    view.base.root.traverse(o => {
+      if (!o?.isMesh || !o.material) return;
+      for (const m of [].concat(o.material)) {
+        if (m?.userData?.sgInset && m.userData.sgInset.value > 0 && m.userData.sgInset.value < 0.038) {
+          m.userData.sgInset.value = 0.038;
+        }
+      }
+    });
+  }
+  async function syncBodySliders(w = who) {
+    const v = view, vals = bodySlidersOf(w), sig = vals ? JSON.stringify(vals) : '';
+    if (!v?.base || !w || !C) return;
+    if (sig === bodySig && bodyWho === w) { if (vals) fitWornChest(); return; }
+    bodySig = sig;
+    if (!vals) { bodyCtl?.abort(); bodyCtl = null; bodyPoseApply = null; bodyFitChest = null; bodyWho = ''; v.setPose(null, true); return; }
+    if (!bodyPoseApply || bodyWho !== w) {
+      bodyCtl?.abort();
+      const ctl = bodyCtl = new AbortController();
+      bodyWho = w;
+      try {
+        const bp = await import('../body-preview.js?vl=fit1');
+        if (ctl.signal.aborted || disposed || w !== who || !view?.base) return;
+        const player = host.models3d?.()?.manifest?.chars?.[w] || C;
+        bodyFitChest = bp.fitChest || null;
+        bodyPoseApply = bp.bindControls(view, player, ctl.signal, () => {
+          const cur = bodySlidersOf(who);
+          if (cur && bodyPoseApply && view?.base) { view.setPose(bodyPoseApply(cur), true); fitWornChest(); }
+        }, M?.V?.disposeTree);
+      } catch { return; }
+    }
+    if (bodyPoseApply && view?.base) { view.setPose(bodyPoseApply(vals), true); fitWornChest(); }
+  }
   let C = null;                                  // the character's manifest entry
   const slots = new Map();                       // slot key -> {id, key (cache), tier, uniforms, hidden, item, part, src}
   let base = null, baseHair = [];                // {key, tier, uniforms, meshes}; [{slot, key, tier, uniforms}]
@@ -143,6 +188,7 @@ export function create(ctx = {}) {
   // with that look's own body, head and hair when the assets have it (viewer-npc.js, <assets>/npc/index.json, read
   // once). npcWant: the look asked for at the last setCharacter (drawn or not); C.npc: the one drawn
   let npcIdx = null, npcWant = '';
+  const playerModel = () => { try { return host.playerModel?.() || null; } catch { return null; } };
   // 1.70.0: and whose hair alone is on ('<look>|<look of the hair>'): the hair picked in NPC swap (Only the hair), or the
   // one the Hairstyles panel shows (hairTry: a look id, '' for none, null when the panel shows nothing)
   const hairTry = {lucia: null, jason: null};
@@ -150,7 +196,8 @@ export function create(ctx = {}) {
     let x = null;
     try { x = host.npcLook?.(w) || null; } catch { x = null; }
     const id = M?.N ? M.N.lookId(x) : (x?.id || ''), hair = hairTry[w] ?? x?.hair ?? '';
-    return hair ? `${id}|${hair}` : id;
+    const model = playerModel()?.id || '';
+    return `${id}|${hair}|${model}`;
   };
   // the hair of an NPC look on the character as they are; answers false when the assets have no strands for it
   async function tryHair(w, id) {
@@ -191,6 +238,7 @@ export function create(ctx = {}) {
       <div class="wdx-canvas" data-wdx-canvas tabindex="0" role="group" aria-roledescription="3D view" aria-label="3D view. Drag or use the arrow keys to turn, plus and minus to zoom, 1 to 7 for camera presets, R to reset."></div>
       <div class="wdx-ghost" data-wdx-ghost aria-hidden="true"></div>
       <p class="wdx-pill" data-wdx-pill hidden>Preview</p>
+      <p class="wdx-model-note" data-wdx-model-note role="status" hidden></p>
       <p class="wdx-busy" data-wdx-busy hidden><span class="wdx-busy-s" aria-hidden="true"></span><span class="vh">Loading</span></p>
       <p class="wdx-hd" data-wdx-hd hidden><span class="wdx-hd-dot" aria-hidden="true"></span><span data-wdx-hd-text></span></p>
       <div class="wdx-msg" data-wdx-msg hidden><p data-wdx-msg-text></p><button type="button" class="btn small" data-wdx-retry hidden>Show in 3D</button></div>
@@ -208,7 +256,7 @@ export function create(ctx = {}) {
       </div>
     </div>`);
     const $ = s => el.querySelector(s);
-    dom = {view: $('[data-wdx-view]'), canvas: $('[data-wdx-canvas]'), ghost: $('[data-wdx-ghost]'), pill: $('[data-wdx-pill]'), hd: $('[data-wdx-hd]'), busy: $('[data-wdx-busy]'),
+    dom = {modelNote: $('[data-wdx-model-note]'), view: $('[data-wdx-view]'), canvas: $('[data-wdx-canvas]'), ghost: $('[data-wdx-ghost]'), pill: $('[data-wdx-pill]'), hd: $('[data-wdx-hd]'), busy: $('[data-wdx-busy]'),
       hdText: $('[data-wdx-hd-text]'), msg: $('[data-wdx-msg]'), msgText: $('[data-wdx-msg-text]'), retry: $('[data-wdx-retry]'), perf: $('[data-wdx-perf]'),
       camMenu: $('[data-wdx-cam-menu]'), camPop: $('[data-wdx-cam-pop]'), camNow: $('[data-wdx-cam-now]')};
     const s0 = store?.get?.().camera;
@@ -672,10 +720,21 @@ export function create(ctx = {}) {
     // the NPC's own model in place of the player's, when the assets have it
     npcWant = npcNow(w);
     if (npcWant) {
-      const [nid, hid] = npcWant.split('|'), idx = (await npcIndex())?.[w], n = nid ? idx?.[nid] : null, hair = hid ? idx?.[hid] : null;
-      if (w !== who || cj !== charJob) return;                  // another character was asked for meanwhile
+      const [nid, hid, model] = npcWant.split('|'), index = await npcIndex(), idx = index?.[w];
+      const ownModel = model && ['player_lucia', 'player_jason'].some(name => model === M.N.modelHash(name));
+      const swapped = model && !ownModel;
+      const look = nid ? idx?.[nid] : null;
+      const n = swapped ? (look?.model && M.N.modelHash(look.model) === model ? look : M.N.swappedModel(index, w, model)) : look;
+      const hair = hid ? idx?.[hid] : null;
+      if (w !== who || cj !== charJob) return;
       C = M.N.charFor(C, n) || C;
       if (hair?.hair && hair.strands) C = {...C, hair: hair.hair};
+      if (dom.modelNote) {
+        dom.modelNote.hidden = !swapped;
+        dom.modelNote.textContent = swapped ? (n
+          ? `Player model swap: ${playerModel()?.name || model}. Asset preview; the game may render it differently.`
+          : `No matching 3D appearance for player model ${playerModel()?.name || model}. Showing ${w === 'jason' ? 'Jason' : 'Lucia'} as a fallback.`) : '';
+      }
     }
     const v = view;
     const job = ++dressJob;
@@ -729,6 +788,7 @@ export function create(ctx = {}) {
     if (base) unpin(base.key);
     lookCtl?.abort(); lk = null;
     slots.clear(); baseHair = []; base = null; lit = null;
+    bodyCtl?.abort(); bodyCtl = null; bodyPoseApply = null; bodyFitChest = null; bodyWho = ''; bodySig = '';
     view?.clear();
     perf.bytesDirty = true;
   }
@@ -742,6 +802,7 @@ export function create(ctx = {}) {
       } catch { /* the story's shape stays */ }
     }
     view?.setPose(pose, false);
+    if (!name) void syncBodySliders(who);
   }
   // the default hair: one file (web, hd) or scalp and face files (HD+); nodes a worn hair piece covers stay hidden
   function putBaseHair(list, {fade = true} = {}) {
@@ -1817,6 +1878,10 @@ export function create(ctx = {}) {
     if (hq !== quality && !(quality === 'hdp' && hq === 'hd')) setQuality(hq);
     // another model picked (NPC swap's look, or the own look back): the stage draws it (1.61.0)
     else if (who && base && !paused && npcNow(who) !== npcWant) setCharacter(who, {shape});
+    else if (who && base && !paused && !shape) {
+      const vals = bodySlidersOf(who), sig = vals ? JSON.stringify(vals) : '';
+      if (sig !== bodySig || bodyWho !== who) void syncBodySliders(who);
+    }
   }
 
   // ---- stage (lane B), pictures, counters

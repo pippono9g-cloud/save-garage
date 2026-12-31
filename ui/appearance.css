@@ -36,7 +36,7 @@
   --sg-sign-red: #d0312c;          --sg-sign-red-text: #b0201a;
 
   /* surfaces: a warm off-white page, white cards, a quiet rose-grey for raised and pressed */
-  --sg-bg: #f7f4f1;
+  --sg-bg: #ffffff;
   --sg-surface-1: #ffffff;
   --sg-surface-2: #f3eeec;
   --sg-surface-3: #e9e1e4;
@@ -318,3 +318,26 @@
   .ap-preview { forced-color-adjust: none; }
   .ap-size:has(input:checked) { border: 2px solid Highlight; }
 }
+
+/* White studio: neutral surfaces keep the model and clothing colours readable. */
+:root[data-theme="light"] .wds { background: #fff; }
+:root[data-theme="light"] .wds .wdx-shell[data-wdx-studio="true"] {
+  --sg-night-950: #f5f6f8; --sg-night-900: #ffffff;
+  --sg-night-800: #f4f5f7; --sg-night-750: #e9ecf1; --sg-night-700: #cbd0da;
+  --wds-over: #ffffffed;
+  --wds-pic: radial-gradient(75% 70% at 50% 42%, #fff 0%, #f2f4f7 65%, #e7eaf0 100%);
+}
+:root[data-theme="light"] .wdx-model-note {
+  background: #ffffffef; color: #202738; border: 1px solid #d8dfe9;
+  box-shadow: 0 4px 18px #24324a0a;
+}
+
+:root[data-theme="light"] .wdx {
+  --sg-text-1: #202738; --sg-text-2: #4b5567; --sg-text-3: #626d7e;
+  --sg-surface-sunken: #f5f6f8; --sg-surface-1: #ffffff; --sg-surface-2: #f4f5f7;
+  --sg-line-1: #e6e9ef; --sg-line-2: #d8dfe9;
+}
+:root[data-theme="light"] .wdx :is(.wdx-cams-tools, .wdx-lt-bar) {
+  background: #fffffff2; border: 1px solid #d8dfe9; box-shadow: 0 3px 12px #26344b0c;
+}
+:root[data-theme="light"] .wdx .wdx-lt-bd::after { background: none; }

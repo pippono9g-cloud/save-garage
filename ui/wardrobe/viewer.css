@@ -142,3 +142,5 @@
 @media (forced-colors: active) {
   .wdx-cam-b[aria-pressed="true"], .wdx .wdx-cam-i.btn[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+
+.wdx-model-note { position: absolute; left: 1rem; right: 1rem; bottom: 5rem; z-index: 3; padding: .65rem .85rem; border-radius: .6rem; background: #20202bee; color: #fff; font-size: .85rem; pointer-events: none; }

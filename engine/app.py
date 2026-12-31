@@ -12239,6 +12239,18 @@ class H(BaseHTTPRequestHandler):
             if path == '/api/charlooks/custom':         # 1.65.0 (kerosene-165): "Add a character (Kerosene)" (charlooksadd.py): no save read
                 import charlooksadd
                 import featurelib as _fl
+                if body.get('previewOnly') is True:
+                    try:
+                        who, dump = body.get('who'), body.get('dump')
+                        entry = charlooksadd.parse(dump)[0]
+                        preset, dropped = charlooksadd.build_entry(who, entry, body.get('name'))
+                        return self._send(200, {'ok': True, 'look': {**_charlooks_custom_entry(preset),
+                            'previewModel': charlooksadd.resolve_model(preset['model']) or preset['model'],
+                            'sourceLook': entry.get('look'), 'bodyKits': [k for k, _ in preset['body']],
+                            'kitCounts': {'face': len(preset['face']), 'hair': len(preset['hair']),
+                                          'body': len(preset['body']), 'outfit': len(preset.get('npcOutfit') or [])}}, 'dropped': dropped})
+                    except _fl.FeatureError as e:
+                        return self._send(200, {'refused': str(e), 'detail': getattr(e, 'detail', None)})
                 store, kept = _charlooks_custom_store(), charlooksadd.Kept(DATA)
                 if body.get('clear') is True:           # drop every added look
                     store.clear()

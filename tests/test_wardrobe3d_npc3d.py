@@ -90,6 +90,22 @@ console.log(JSON.stringify({ix, bad: [N.readIndex({format: 'other'}, base), N.re
         self.assertIsNone(ix['lucia']['ped_0036febb']['base']['hd'])
         self.assertEqual(self.r['bad'], [None, None, None])
 
+    def test_player_model_hash_resolves_only_an_unambiguous_matching_rig(self):
+        r = node("""const N = await import(%s);
+const ix = N.readIndex(%s, 'https://assets.test/a3d/');
+const hash = N.modelHash('cs_mandy');
+const found = N.swappedModel(ix, 'lucia', hash);
+const wrongRig = N.swappedModel(ix, 'jason', hash);
+ix.lucia.other_mandy = {...ix.lucia.mandy, id: 'other_mandy'};
+console.log(JSON.stringify({hash, own: N.modelHash('player_lucia'), found: found?.id,
+  wrongRig, ambiguous: N.swappedModel(ix, 'lucia', hash), invalid: N.swappedModel(ix, 'lucia', '../x')}));
+""" % (url('viewer-npc.js'), json.dumps(INDEX)))
+        self.assertEqual(r['own'], 'd058819f')
+        self.assertEqual(r['found'], 'mandy')
+        self.assertIsNone(r['wrongRig'])
+        self.assertIsNone(r['ambiguous'])
+        self.assertIsNone(r['invalid'])
+
     def test_look_ids(self):
         self.assertEqual(self.r['ids'], ['mandy', '', '', '', ''])
 

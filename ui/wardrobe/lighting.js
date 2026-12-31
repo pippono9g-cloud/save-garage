@@ -33,7 +33,7 @@ export const ASPECTS = Object.freeze([['1:1', 1, 1, 'Square'], ['4:5', 4, 5, 'Po
 export const PHOTO_MAX = 4096;                          // the longest side of a photo, in pixels
 // the photo sizes offered (the longest side) and their English names
 export const PHOTO_SIZES = Object.freeze([[1080, 'Small'], [2048, 'Large'], [4096, 'Huge']]);
-export const DEFAULTS = Object.freeze({mood: 'neutral', backdrop: 'gradient', colour: '#1b222b', lights: []});
+export const DEFAULTS = Object.freeze({mood: 'neutral', backdrop: 'plain', colour: '#ffffff', lights: []});
 
 // One mood: lights [{c: colour, i: intensity, az: degrees around the character (0 = the camera's side, 90 = to its
 // right as seen from the camera), el: degrees above the floor, spot?: {angle, penumbra}}] (the first is the key and
@@ -133,6 +133,13 @@ export function create(ctx = {}) {
   const pref = (k, d) => { try { return ctx.prefs?.get(k, d) ?? d; } catch { return d; } };
   const setPref = (k, v) => { try { ctx.prefs?.set(k, v); } catch { /* storage off */ } };
   let mine = cleanState(store?.get?.().lighting || pref('lighting', DEFAULTS));
+  // Migrate the old untouched studio backdrop to the new white default.
+  if (mine.mood === 'neutral' && mine.colour === '#1b222b' && ['plain', 'gradient'].includes(mine.backdrop)) {
+    mine = {...mine, backdrop: 'plain', colour: '#ffffff'};
+    store?.set?.({lighting: mine});
+    setPref('lighting', mine);
+  }
+
   const cur = () => (store?.get ? cleanState(store.get().lighting || mine) : mine);
   // Photo mode's choices (store ext B, remembered in prefs)
   const P = Object.assign(store?.ext ? store.ext('B') : {}, {aspect: '4:5', long: 2048, grid: true, hq: true, transparent: false}, pref('photo', {}));

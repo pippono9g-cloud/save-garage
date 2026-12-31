@@ -1,3 +1,10 @@
+> **ViceLab: a modified version of Save Garage.** This is a personal build, not the official Save Garage, and NotHGM does not make, check or support it.
+> Based on Save Garage by NotHGM (https://github.com/NotHGM/save-garage). Licensed under GPL v3 with the additional terms in [NOTICE](NOTICE). Please support the original: https://savegarage.dev/support
+>
+> Changes here: the NPC / body studio with its inline 3D preview, HD preview by default, and smoother body sliders.
+>
+> **Run from source:** `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && .venv/bin/python engine/main.py`
+
 <h1 align="center">
   <img src="assets/banner.png" alt="Save Garage: a free GTA 6 save editor for PS5 and Xbox story saves. No jailbreak." width="100%">
 </h1>

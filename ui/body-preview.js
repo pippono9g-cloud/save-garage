@@ -1,6 +1,6 @@
 // Save Garage - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 import * as THREE from 'three';
-import * as hair from './wardrobe/viewer-hair.js';
+import * as hair from './wardrobe/viewer-hair.js?vl=hair2';
 import * as look from './wardrobe/viewer-look.js';
 import {greenUp} from './wardrobe/avatar-stream.js';
 import * as npc from './wardrobe/viewer-npc.js';
@@ -105,7 +105,7 @@ const clamp = x => Math.max(0, Math.min(1, x));
 // Some garments carry almost none of the fine chest weights. For close-fitting
 // tops, transfer the underlying surface weights once in bind space. Retain the
 // original rig at hems and wherever the fabric is far from the skin.
-function fitChest(root, garments, rig = null) {
+export function fitChest(root, garments, rig = null) {
   const cell = .045, grid = new Map();
   const key = (x, y, z) => (x * 1024 + y) * 1024 + z;
   const index = p => [p.x, p.y, p.z].map(x => Math.floor(x / cell));
@@ -363,10 +363,10 @@ export function frameBody(v) {
 
 // Load a complete outfit before swapping the visible body. Keep all geometry
 // local to this viewer: fitting a top must never change the Wardrobe's cache.
-export async function dress(viewer, player, {who, model, pieces, assets, baked, tier, signal, disposeTree}) {
-  const C = await resolveCharacter(player, who, assets, model);
-  const slots = new Set(pieces.map(g => g.slot));
-  if (!C || (!baked && !slots.has('full') && !(slots.has('bottom') && (slots.has('top') || slots.has('outer'))))) {
+export async function dress(viewer, player, {who, model, pieces, assets, baked, tier, hairTier, bodyOnly, signal, disposeTree, resolved}) {
+  const C = resolved || await resolveCharacter(player, who, assets, model);
+  const slots = new Set((pieces || []).map(g => g.slot));
+  if (!C || (!baked && !bodyOnly && !slots.has('full') && !(slots.has('bottom') && (slots.has('top') || slots.has('outer'))))) {
     throw Object.assign(new Error('No complete model'), {code: 'none'});
   }
   const pending = new Set();
@@ -381,11 +381,11 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
   try {
     const root = await open(tier(baked?.src || C.base));
     const clothes = [];
-    for (const g of pieces) clothes.push(await open(tier(g.src)));
+    if (!bodyOnly) for (const g of pieces) clothes.push(await open(tier(g.src)));
     look.weldSeams(THREE, root);
     look.markInset(THREE, root);
     look.patchTree(THREE, root, look.pieceUniforms(THREE), {base: true});
-    const heels = fitFeet(root, clothes.filter((_, i) => pieces[i].slot === 'feet'));
+    const heels = bodyOnly ? 0 : fitFeet(root, clothes.filter((_, i) => pieces[i].slot === 'feet'));
     viewer.useBase(root, {meshLayers: baked ? {} : C.layers});
     pending.delete(root);
     if (C === player && !baked) referenceRigs.set(player, viewer.base.rest);
@@ -436,7 +436,7 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
         }
         const shared = hair.sharedUniforms(THREE);
         viewer.renderer.getDrawingBufferSize(shared.sgRes.value);
-        await hair.buildAll(THREE, obj, {shared, tier: src === files.hdp ? 'hdp' : src === files.hd ? 'hd' : 'web',
+        await hair.buildAll(THREE, obj, {shared, tier: hairTier || (src === files.hdp ? 'hdp' : src === files.hd ? 'hd' : 'web'),
           phone: viewer.quality !== 'hd', msaa: viewer.quality !== 'simple'});
         signal.throwIfAborted();
         look.patchTree(THREE, obj, look.pieceUniforms(THREE), {shared, lod: hair.hairLod(THREE)});
