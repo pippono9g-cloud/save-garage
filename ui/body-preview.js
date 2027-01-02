@@ -1,6 +1,6 @@
 // Save Garage - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 import * as THREE from 'three';
-import * as hair from './wardrobe/viewer-hair.js?vl=hair10';
+import * as hair from './wardrobe/viewer-hair.js?vl=hair11';
 import * as look from './wardrobe/viewer-look.js';
 import {greenUp} from './wardrobe/avatar-stream.js';
 import * as npc from './wardrobe/viewer-npc.js';
@@ -395,7 +395,7 @@ function matchFlatSkin(root) {
 // With no scalp file for it, the head's skin under the strands' roots is turned towards the hair's colour (a colour per
 // vertex, on copies: the files' own geometry and materials are shared)
 const HEAD_SKIN = /shader00_379efcef/, SCALP_FULL = .013, SCALP_NONE = .023, SCALP_SHARE = .97;
-const SCALP_CROWN = .042, SCALP_DEEP = .6, BROW_FULL = .0025, BROW_NONE = .0075, BROW_SHARE = .72;
+const SCALP_CROWN = .042, SCALP_DEEP = .6, BROW_FULL = .0025, BROW_NONE = .0075, BROW_SHARE = .45;
 function skinOf(image) {                                    // the head texture's middle skin colour, linear [r, g, b]
   try {
     const ctx = new OffscreenCanvas(64, 64).getContext('2d', {willReadFrequently: true}), px = [];
@@ -455,7 +455,7 @@ function tintScalp(THREE, heads, strands) {
         const k = key(set, v.x, v.y, v.z);
         (set.cells.get(k) || set.cells.set(k, []).get(k)).push(v.x, v.y, v.z);
       }
-      if (root) { const tip = idx[s * 2 + 1]; set.sum[0] += col.getX(tip); set.sum[1] += col.getY(tip); set.sum[2] += col.getZ(tip); set.n++; }
+      if (root) { const tip = idx[s * 2]; set.sum[0] += col.getX(tip); set.sum[1] += col.getY(tip); set.sum[2] += col.getZ(tip); set.n++; }
     }
   });
   if (!hairSet.n) return;
@@ -493,17 +493,25 @@ function tintScalp(THREE, heads, strands) {
     o.geometry.setAttribute('color', new THREE.BufferAttribute(out, 3));
     const material = o.material.clone();
     material.onBeforeCompile = o.material.onBeforeCompile;
-    material.customProgramCacheKey = o.material.customProgramCacheKey;
+    // under the hair the skin loses its shine too (it read as a grey patch): dimmed as far as it was darkened
+    const patch = material.onBeforeCompile, cacheKey = o.material.customProgramCacheKey?.bind(o.material);
+    material.onBeforeCompile = function (shader, renderer) {
+      patch?.call(this, shader, renderer);
+      shader.fragmentShader = shader.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        { float vlShine = clamp(vColor.g * vColor.g, .06, 1.);
+          reflectedLight.directSpecular *= vlShine; reflectedLight.indirectSpecular *= vlShine; }`);
+    };
+    material.customProgramCacheKey = () => (cacheKey?.() || '') + '|vlscalp';
     material.vertexColors = true;
     o.material = material;
     o.userData.vlScalp = true;
   });
 }
 
-export async function dress(viewer, player, {who, model, pieces, assets, baked, tier, hairTier, bodyOnly, signal, disposeTree, resolved, hairColour, strandHair}) {
+export async function dress(viewer, player, {who, model, pieces, assets, baked, bare, tier, hairTier, bodyOnly, signal, disposeTree, resolved, hairColour, strandHair}) {
   const C = resolved || await resolveCharacter(player, who, assets, model);
   const slots = new Set((pieces || []).map(g => g.slot));
-  if (!C || (!baked && !bodyOnly && !slots.has('full') && !(slots.has('bottom') && (slots.has('top') || slots.has('outer'))))) {
+  if (!C || (!baked && !bodyOnly && !slots.has('full') && !(slots.has('bottom') && (bare || slots.has('top') || slots.has('outer'))))) {
     throw Object.assign(new Error('No complete model'), {code: 'none'});
   }
   const pending = new Set();
@@ -596,14 +604,17 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
           for (const line of remove) { line.removeFromParent(); disposeTree(line); }
         }
         if (files === strands && hairColour) colourHair(THREE, obj, hairColour);
-        if (files === strands && !C.scalp && !bodyOnly) tintScalp(THREE, [root, donor], obj);
+        if (files === strands && !C.scalp && (!bodyOnly || strandHair)) tintScalp(THREE, [root, donor], obj);
         const shared = hair.sharedUniforms(THREE);
         viewer.renderer.getDrawingBufferSize(shared.sgRes.value);
         await hair.buildAll(THREE, obj, {shared, tier: hairTier || (src === files.hdp ? 'hdp' : src === files.hd ? 'hd' : 'web'),
           phone: bodyOnly && viewer.quality !== 'hd', msaa: viewer.quality !== 'simple', full: !!strandHair});
         signal.throwIfAborted();
         look.patchTree(THREE, obj, look.pieceUniforms(THREE), {shared, lod: hair.hairLod(THREE)});
-        head.attach(obj);
+        // ViceLab: the strand file is in the model's bind space, while the head may already stand in a pose (a preview
+        // dressed again): attach() would keep the hair where the unposed head was, a centimetre low over the brows
+        let skin; root.traverse(o => { if (!skin && o.isSkinnedMesh && o.skeleton.bones.includes(head)) skin = o.skeleton; });
+        if (skin) { obj.applyMatrix4(skin.boneInverses[skin.bones.indexOf(head)]); head.add(obj); } else head.attach(obj);
         pending.delete(obj);
       } catch { signal.throwIfAborted(); } // Hair is optional.
     }

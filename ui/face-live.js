@@ -1,7 +1,7 @@
 // ViceLab: the bigger picture of a character's face (on hover, focus or tap) is drawn from the same 3D head, hair and
 // lights as the preview's face view, in place of the small ready-made picture. It stays where there is no model or the
 // browser can't draw it. Still the models of savegarage.dev, not the game's renderer.
-import {faceShot} from './npc-preview.js?vl=face1';
+import {faceShot} from './npc-preview.js?vl=face2';
 import {readIndex} from './wardrobe/viewer-npc.js?v=1.70.0&vl=perf1';
 
 const KEEP = 40, IDLE = 60000;
@@ -14,7 +14,7 @@ export function load() {
   return ready ||= (async () => {
     const assets = (await (await fetch('/api/models3d')).json()).assets, base = assets.base;
     const [manifest, list, mod, body, names] = await Promise.all([json(new URL('manifest.json', base)), json(new URL('npc/index.json', base)),
-      import('./viewer3d.js?v=1.70.0'), import('./body-preview.js?v=1.70.0&vl=perf1'), json('lookmodels.json').catch(() => ({}))]);
+      import('./viewer3d.js?v=1.70.0'), import('./body-preview.js?v=1.70.0&vl=soft1'), json('lookmodels.json').catch(() => ({}))]);
     const src = x => { const f = typeof x === 'string' ? x : x?.file; return f ? {url: new URL(f, base).href, size: Number(x?.size ?? x?.bytes) || 0, meshopt: true} : null; };
     const tiers = x => { if (!x) return null; const web = src(x.tiers?.web) || src(x), hd = src(x.tiers?.hd) || src(x.hd); return web || hd ? {web: web || hd, hd} : null; };
     const chars = {};

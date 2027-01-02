@@ -113,7 +113,9 @@ function applyFaceFraming(v, baseLimits = null) {
       v.camera.near = 0.005;
       v.camera.updateProjectionMatrix?.();
     }
-    const nd = Math.max(dist * 0.56, faceMin);
+    // the whole head of hair in the frame, crown to ends, not the face alone
+    t.y += 0.03;
+    const nd = Math.max(dist * 1.15, faceMin);
     const nx = 0.04, ny = 0.02, nz = 1, len = Math.hypot(nx, ny, nz);
     p.set(t.x + (nx / len) * nd, t.y + (ny / len) * nd, t.z + (nz / len) * nd);
     v.controls?.update?.();
@@ -282,7 +284,7 @@ export async function faceShot({viewer: v, mod, body, base, model, who, id, asse
   applyLightPreset(v, FACE_LIGHT);
   applyFaceFraming(v);
   const t = v.controls?.target, p = v.camera?.position;
-  if (t && p) { p.set(t.x + (p.x - t.x) * 1.3, t.y + (p.y - t.y) * 1.3, t.z + (p.z - t.z) * 1.3); v.controls?.update?.(); }
+  if (t && p) { p.set(t.x + (p.x - t.x) * 0.66, t.y + (p.y - t.y) * 0.66, t.z + (p.z - t.z) * 0.66); v.controls?.update?.(); }
   v.draw();                                             // and read at once: the canvas keeps a frame only until then
   return v.renderer.domElement.toDataURL('image/png');
 }
@@ -291,13 +293,43 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
   let root = null, viewer = null, ctl = null, hdCtl = null, key = '', serial = 0, poseApply = null, currentShape = {}, currentTone = '', currentWho = 'lucia';
   let baseLights = null, baseCamLimits = null, hdLoaded = false, activeCam = 'three-quarter', armsDown = true, stances = null;
   let stageLight = 'dark', spinning = false, appliedToneKey = null, poseRaf = 0;
+  // ViceLab: the Wardrobe's idle animation (breathing, a weight shift, small head and arm moves; no blink, the models
+  // have no eyelid bones) over the standing pose. Still with reduced motion or a software graphics driver
+  let idleLib = null, idleRig = null, idleBase = null, idleClock = 0, idlePrev = 0, idleDrawn = 0, idleAmp = 0;
+  const idleLoad = () => (idleLib ||= Promise.all([import('./wardrobe/viewer-idle.js?vl=1'), import('three')])
+    .then(([I, THREE]) => { idleLib = {I, THREE}; viewer?.wake?.(); })
+    .catch(() => { idleLib = null; }));
+  const idleReset = () => { idleRig?.forget(); idleBase = null; };      // the bones were posed afresh
+  const idleTick = now => {
+    const v = viewer;
+    if (!idleLib?.I || !v?.base || v.software || matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    const {I, THREE} = idleLib;
+    const dt = idlePrev ? Math.min(I.IDLE.maxStepMs, Math.max(0, now - idlePrev)) : 0;
+    idlePrev = now;
+    idleAmp = Math.min(1, idleAmp + dt / I.IDLE.inMs);
+    idleClock += dt / 1000;
+    if (idleDrawn && now - idleDrawn < 1000 / I.IDLE.fps.desktop - 2) return true;
+    idleDrawn = now;
+    if (idleBase !== v.base) {
+      idleRig ||= I.createIdle(THREE);
+      idleRig.forget();
+      const grafted = [];
+      for (const sl of v.slots.values()) for (const b of sl.root.userData.sgGrafted || []) grafted.push(b);
+      idleRig.bind(v.base, {grafted});
+      idleBase = v.base;
+      idleAmp = 0;
+    }
+    idleRig.apply(idleClock, I.ease(idleAmp));
+    v.dirty = true;
+    return true;
+  };
   const pose = () => {
     if (!viewer?.base || !poseApply) return;
-    if (typeof requestAnimationFrame !== 'function') { viewer.setPose(poseApply(currentShape)); viewer.render(); return; }
+    if (typeof requestAnimationFrame !== 'function') { idleReset(); viewer.setPose(poseApply(currentShape)); viewer.render(); return; }
     if (poseRaf) return;
     poseRaf = requestAnimationFrame(() => {
       poseRaf = 0;
-      if (viewer?.base && poseApply) { viewer.setPose(poseApply(currentShape)); viewer.render(); }
+      if (viewer?.base && poseApply) { idleReset(); viewer.setPose(poseApply(currentShape)); viewer.render(); }
     });
   };
   const tone = (force = false) => {
@@ -482,6 +514,7 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
     const applyStance = () => {
       if (!viewer?.setStance || !viewer?.base) return;
       const st = armsDown ? stances?.[choice.who]?.idle || null : null;
+      idleReset();
       viewer.setStance(st, false);
       if (poseApply) viewer.setPose(poseApply(currentShape));
       applySkinTone(viewer, currentTone, currentWho);
@@ -526,7 +559,8 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
       const [mod, body] = await Promise.all([loadViewer(), loadBody()]);
       if (signal.aborted || job !== serial) return;
       activeMod = mod; activeBody = body; activeModel = model;
-      const v = viewer = new mod.Viewer(root.querySelector('.ns-preview-canvas'), {quality: 'web', backdrop: null, backdropAuto: false, backdropButton: false, onDemand: true, view: [0.22, 0.04, 1]});
+      const v = viewer = new mod.Viewer(root.querySelector('.ns-preview-canvas'), {quality: 'web', backdrop: null, backdropAuto: false, backdropButton: false, onDemand: true, onTick: idleTick, view: [0.22, 0.04, 1]});
+      void idleLoad();
       if (v.scene) v.scene.background = null;
       v.renderer?.setClearColor?.(0x000000, 0);
       baseLights = snapshotLights(v);

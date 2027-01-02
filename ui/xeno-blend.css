@@ -1,0 +1,396 @@
+/* ViceLab × XENO Studio — Clean 2-Column Side-by-Side Layout */
+#xeno-fab {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 950;
+  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+  color: #fff;
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 16px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(236, 72, 153, 0.35);
+}
+#xeno-fab.xb-hidden { display: none !important; }
+
+/* Fill the empty right column of .ns-studio-row next to the sticky 3D Preview */
+.ns-studio-row.xb-studio-grid {
+  display: grid !important;
+  grid-template-columns: minmax(360px, 440px) minmax(0, 1fr) !important;
+  gap: 16px !important;
+  align-items: stretch !important;
+}
+.ns-studio-row.xb-studio-grid > .ns-preview {
+  position: sticky !important;
+  top: 16px !important;
+  max-height: calc(100vh - 32px);
+}
+@media (max-width: 1024px) {
+  .ns-studio-row.xb-studio-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .ns-studio-row.xb-studio-grid > .ns-preview {
+    position: static !important;
+    max-height: none;
+  }
+}
+
+#xeno-inline-host {
+  background: rgba(13, 16, 24, 0.96);
+  border: 1px solid #2b354c;
+  border-radius: 14px;
+  color: #eef2ff;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
+}
+#xeno-inline-host.xb-is-drawer {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: min(500px, 95vw);
+  height: 100vh;
+  margin: 0;
+  border-radius: 0;
+  border-left: 1px solid #2b354c;
+  z-index: 960;
+  transform: translateX(102%);
+  transition: transform 0.2s ease;
+}
+#xeno-inline-host.xb-is-drawer.open { transform: translateX(0); }
+
+.xb-head,
+.xb-status { display: none !important; }
+.xb-title { font-size: 13.5px; font-weight: 800; margin: 0; }
+.xb-sub { font-size: 11px; color: #94a3b8; }
+
+.xb-bar {
+  padding: 8px 12px;
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+  align-items: center;
+  border-bottom: 1px solid #263046;
+}
+.xb-seg {
+  display: inline-flex;
+  background: #141925;
+  border: 1px solid #2b354c;
+  border-radius: 8px;
+  padding: 2px;
+  flex-wrap: wrap;
+}
+.xb-seg button {
+  background: transparent;
+  border: 0;
+  color: #94a3b8;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.xb-seg button.active {
+  background: linear-gradient(135deg, #ec4899, #8b5cf6);
+  color: #fff;
+}
+.xb-btn {
+  background: #1a2130;
+  border: 1px solid #2f3b56;
+  color: #e2e8f0;
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.xb-btn:hover { border-color: #38bdf8; }
+.xb-btn.active { border-color: #ec4899; background: rgba(236, 72, 153, 0.18); color: #fff; }
+.xb-btn.primary { background: linear-gradient(135deg, #ec4899, #9333ea); border: 0; color: #fff; }
+.xb-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.xb-input {
+  flex: 1;
+  min-width: 160px;
+  background: #0b0e15;
+  border: 1px solid #2f3b56;
+  color: #eef2ff;
+  border-radius: 7px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.xb-body {
+  padding: 10px 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 700px;
+  overflow-y: auto;
+}
+#xeno-inline-host.xb-is-drawer .xb-body { max-height: none; flex: 1; }
+#xeno-inline-host.xb-mode-sliders .xb-body,
+#xeno-inline-host.xb-mode-skintone .xb-body,
+#xeno-inline-host.xb-mode-brows .xb-body,
+#xeno-inline-host.xb-mode-hairc .xb-body { display: none; }
+#xeno-inline-host.xb-mode-sliders .xb-foot,
+#xeno-inline-host.xb-mode-skintone .xb-foot,
+#xeno-inline-host.xb-mode-brows .xb-foot,
+#xeno-inline-host.xb-mode-hairc .xb-foot { display: none; }
+#xb-skintone-pane,
+#xb-brows-pane,
+#xb-hairc-pane,
+#xb-sliders-pane {
+  display: none;
+  padding: 10px 12px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 720px;
+  overflow-y: auto;
+}
+#xeno-inline-host.xb-mode-skintone #xb-skintone-pane { display: block; }
+#xeno-inline-host.xb-mode-brows #xb-brows-pane { display: block; }
+#xeno-inline-host.xb-mode-hairc #xb-hairc-pane { display: block; }
+#xeno-inline-host.xb-mode-sliders #xb-sliders-pane { display: block; }
+/* Exact original ViceLab compact brow & lash eye-crop boxes (4.5rem × 2.75rem, scale 2.1) */
+#xb-brows-pane .ns-bit-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, 4.5rem) !important;
+  gap: 4px !important;
+}
+#xb-brows-pane .ns-bit {
+  width: 4.5rem !important;
+  height: 2.75rem !important;
+  padding: 0 !important;
+  border: 1px solid var(--line, #2a3040) !important;
+  border-radius: 6px !important;
+  overflow: hidden !important;
+  background: #10131a !important;
+  color: inherit !important;
+  cursor: pointer !important;
+}
+#xb-brows-pane .ns-bit img {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  transform: scale(2.1) !important;
+  transform-origin: 50% 42% !important;
+}
+#xb-brows-pane .ns-bit:hover,
+#xb-brows-pane .ns-bit:focus-visible { outline: 1px solid #fff !important; }
+#xb-brows-pane .ns-bit[aria-pressed="true"] { outline: 2px solid #fff !important; }
+#xb-brows-pane .ns-bit-h { margin: 0.5rem 0 0.25rem !important; font-weight: 600 !important; }
+/* Exact original ViceLab dual-tone Hair colour squares (#ns-hairc-box) */
+#xb-hairc-pane .ns-hairc-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, 1.15rem) !important;
+  gap: 3px !important;
+  position: relative !important;
+}
+#xb-hairc-pane .ns-hairc {
+  width: 1.15rem !important;
+  height: 1.15rem !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 2px !important;
+  background: var(--tone) !important;
+  cursor: pointer !important;
+}
+#xb-hairc-pane .ns-hairc:hover,
+#xb-hairc-pane .ns-hairc:focus-visible { outline: 1px solid #fff !important; }
+#xb-hairc-pane .ns-hairc[aria-pressed="true"] { outline: 2px solid #fff !important; }
+#xb-hairc-pane .ns-hairc-h { margin: 0.5rem 0 0.25rem !important; }
+/* Hide default <summary> triangle (▼) and chevron SVG (⌄) in moved ViceLab panes */
+#xb-hairc-pane summary.ns-fold-h,
+#xb-skintone-pane summary.ns-fold-h,
+#xb-brows-pane summary.ns-fold-h {
+  list-style: none !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 8px !important;
+  cursor: default !important;
+  padding: 2px 0 6px !important;
+}
+#xb-hairc-pane summary.ns-fold-h::-webkit-details-marker,
+#xb-skintone-pane summary.ns-fold-h::-webkit-details-marker,
+#xb-brows-pane summary.ns-fold-h::-webkit-details-marker {
+  display: none !important;
+}
+#xb-hairc-pane summary.ns-fold-h > .icon,
+#xb-skintone-pane summary.ns-fold-h > .icon,
+#xb-brows-pane summary.ns-fold-h > .icon {
+  display: none !important;
+}
+#xb-hairc-pane summary.ns-fold-h h3,
+#xb-skintone-pane summary.ns-fold-h h3,
+#xb-brows-pane summary.ns-fold-h h3 {
+  margin: 0 !important;
+}
+#xb-hairc-pane .risk,
+#xb-skintone-pane .risk,
+#xb-brows-pane .risk,
+#xb-sliders-pane .risk,
+#xb-hairc-pane summary.ns-fold-h > :not(h3),
+#xb-skintone-pane summary.ns-fold-h > :not(h3),
+#xb-brows-pane summary.ns-fold-h > :not(h3) {
+  display: none !important;
+}
+/* Hide redundant circular face avatar on the left side of NPC cards */
+.ns-card > .npcf,
+.ns-card > .ns-who-av,
+#ns-wear {
+  display: none !important;
+}
+/* Keep ViceLab NPC card full-body figure intact, collapse empty avatar column, zero text overlap */
+.ns-page .ns-card {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.ns-page .ns-card.has-fig {
+  position: relative !important;
+  padding-inline-end: 90px !important;
+}
+.ns-card .ns-card-txt,
+.ns-card .ns-card-act {
+  grid-column: 1 !important;
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+#xb-sliders-pane .ns-sliders-table {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+.xb-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+/* Compact Faces & Hair grid: dense tiles stretched flush edge-to-edge */
+.xb-grid.xb-grid-compact {
+  grid-template-columns: repeat(auto-fill, minmax(56px, 1fr));
+  gap: 4px;
+}
+.xb-grid.xb-grid-compact .xb-thumb {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1 / 1;
+}
+.xb-grid.xb-grid-compact .xb-thumb img {
+  object-fit: cover;
+  object-position: 50% 18%;
+}
+.xb-grid.xb-grid-compact .xb-card {
+  padding: 3px;
+  border-radius: 7px;
+  gap: 2px;
+}
+.xb-grid.xb-grid-compact .xb-name {
+  font-size: 9px;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.xb-grid.xb-grid-compact .xb-hash {
+  display: none;
+}
+.xb-card {
+  background: #161c2a;
+  border: 1px solid #2a344c;
+  border-radius: 9px;
+  padding: 6px;
+  text-align: left;
+  color: #eef2ff;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.xb-card:hover { border-color: #38bdf8; transform: translateY(-1px); }
+.xb-card.active { border-color: #ec4899; background: rgba(236, 72, 153, 0.16); }
+.xb-thumb {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 6px;
+  background: #0f1420;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.xb-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.xb-thumb-fb { display: none; font-size: 10px; color: #64748b; text-align: center; padding: 4px; }
+.xb-thumb.broken img { display: none; }
+.xb-thumb.broken .xb-thumb-fb { display: block; }
+.xb-name { font-size: 11px; font-weight: 600; line-height: 1.2; word-break: break-word; }
+.xb-hash { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 9.5px; color: #7dd3fc; }
+.xb-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(98px, 1fr));
+  gap: 6px;
+}
+.xb-sw {
+  background: #161c2a;
+  border: 1px solid #2a344c;
+  border-radius: 8px;
+  padding: 6px;
+  color: #eef2ff;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.xb-sw:hover { border-color: #38bdf8; }
+.xb-sw.active { border-color: #ec4899; background: rgba(236, 72, 153, 0.16); }
+.xb-sw-box { height: 24px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.14); }
+.xb-foot {
+  padding: 8px 12px;
+  border-top: 1px solid #263046;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11px;
+  color: #94a3b8;
+}
+.xb-toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  z-index: 990;
+  background: #22c55e;
+  color: #052e16;
+  font-weight: 700;
+  font-size: 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: 0.18s;
+  max-width: 360px;
+}
+.xb-toast.show { opacity: 1; }
+/* Compact restore bar placed right under Lucia / Jason cards */
+.xb-top-reset {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 6px 0 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(19, 24, 36, 0.85);
+  border: 1px solid #2a344c;
+}
+.xb-top-reset p,
+.xb-top-reset .note {
+  margin: 0 !important;
+  font-size: 11.5px !important;
+}
