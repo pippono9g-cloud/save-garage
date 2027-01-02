@@ -38,8 +38,8 @@ export const WIDTHS = Object.freeze({lashes: 0.00022, brows: 0.00034, beard: 0.0
 // level of detail: strands are kept down to the share that makes each about px pixels wide (never fewer than min of
 // them) and widened to match; for any strand object of at least `strands` strands but lashes (a pair of brows has a
 // few hundred and is drawn whole; Jason's buzz cut ships as 'brows' with 123,000)
-// XENO-tuned hair card look: fuller locked strands, softer taper, tighter grouping, warmer sheen
-export const LOD = Object.freeze({px: 0.95, min: 0.08, strands: 2000});
+// In-game / XENO-matched hair card look: dense cohesive locks, neutral-cool espresso tone, crisp anisotropic sheen band
+export const LOD = Object.freeze({px: 0.90, min: 0.12, strands: 2000});
 // the most strand segments one hair file draws while the view moves (all its objects together; children counted):
 // past it the level of detail thins and widens a style further, near or far. The still picture is never capped
 export const LIVE_SEGS = Object.freeze({desktop: 220000, phone: 90000});
@@ -53,7 +53,7 @@ export function lodShare(pxWide, {px = LOD.px, min = LOD.min} = {}) {
 // the share of the game's strands each tier keeps (03-hd-assets.md 1.3), and the strands drawn for each kept one
 export const DENSITY = Object.freeze({web: 0.25, hd: 0.6, hdp: 1});
 export const clonesFor = tier => (tier === 'web' || tier === 'enhance' ? 3 : tier === 'hd' ? 2 : 1);
-export const FULL = Object.freeze({clones: 28, tris: 1800000, width: 0.90, taper: 0.32, spec: 0.42, spread: 0.55, wave: 0.0005, brows: 0.55, browClones: 6, browSpread: 0.65, browLift: 0.0022});
+export const FULL = Object.freeze({clones: 32, tris: 2000000, width: 0.58, taper: 0.18, spec: 0.72, spread: 0.78, wave: 0.00035, brows: 0.52, browClones: 6, browSpread: 0.60, browLift: 0.0022});
 // the most triangles one hair file may draw, all its strand objects together (two per ribbon): fewer children where a
 // style would pass it, so the body, the hair and an outfit stay inside the frame's triangle budget (index.BUDGETS: 300k
 // web, 1.5M HD); phones get less. A strand itself is always drawn (children only are dropped).
@@ -144,20 +144,19 @@ float sgRand(vec2 p, float id, float seed) {
 }
 vec3 sgStrand(vec3 T, vec3 N, vec3 V, vec3 L, vec3 col, float ao, float occ) {
   float tl = dot(T, L);
-  float diff = mix(0.3, 1.0, sqrt(max(0.0, 1.0 - tl * tl))) * clamp(dot(N, L) * 0.6 + 0.4, 0.0, 1.0) * RECIPROCAL_PI * 0.55;
+  float diff = mix(0.28, 1.0, sqrt(max(0.0, 1.0 - tl * tl))) * clamp(dot(N, L) * 0.6 + 0.4, 0.0, 1.0) * RECIPROCAL_PI * 0.42;
   vec3 H = normalize(L + V);
   vec3 T1 = normalize(T - N * 0.08), T2 = normalize(T + N * 0.12);
   float h1 = dot(T1, H), h2 = dot(T2, H);
-  float s1 = pow(sqrt(max(0.0, 1.0 - h1 * h1)), 64.0), s2 = pow(sqrt(max(0.0, 1.0 - h2 * h2)), 18.0);
+  float s1 = pow(sqrt(max(0.0, 1.0 - h1 * h1)), 72.0), s2 = pow(sqrt(max(0.0, 1.0 - h2 * h2)), 24.0);
   float lit = smoothstep(-0.1, 0.35, dot(N, L)) * smoothstep(-0.2, 0.3, dot(N, V));
   // light through the outer strands from behind (a rim light): forward scattering, coloured by the hair; dark hair
   // swallows most of it (blond hair glows, brown hair barely)
   float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-  float tt = pow(max(0.0, dot(-V, L)), 6.0) * smoothstep(0.35, 0.9, occ) * 0.9 * clamp(luma * 4.0, 0.12, 1.0);
+  float tt = pow(max(0.0, dot(-V, L)), 6.0) * smoothstep(0.35, 0.9, occ) * 0.85 * clamp(luma * 4.0, 0.10, 1.0);
   float shade = ao * occ;
-  // the highlights: a narrow white one off the surface and a wider, warmer one in the hair's own colour (light that went
-  // through the strand and came back), which is what makes dark hair read brown rather than grey
-  return col * diff * shade + (vec3(0.018) * s1 + col * vec3(0.48, 0.38, 0.28) * s2) * sgSpec * lit * shade * occ + col * tt * ao * 0.65;
+  // in-game silky highlights: tight white-silver sheen band (s1) over rich dark diffuse + subtle neutral secondary lobe (s2)
+  return col * diff * shade + (vec3(0.065, 0.064, 0.062) * s1 + col * vec3(0.24, 0.22, 0.21) * s2) * sgSpec * lit * shade * occ + col * tt * ao * 0.38;
 }
 void main() {
   float h = sgHash(gl_FragCoord.xy);
@@ -169,7 +168,7 @@ void main() {
   Vp = length(Vp) > 1e-6 ? normalize(Vp) : V;
   float x = clamp(vSide, -1.0, 1.0);
   vec3 N = normalize(side * x + Vp * sqrt(max(0.0, 1.0 - x * x)));
-  float ao = mix(0.5, 1.0, smoothstep(0.0, 0.4, vT));
+  float ao = mix(0.32, 1.0, smoothstep(0.0, 0.45, vT));
   float occ = vOcc;
   // the file's colour turned a little warmer at the same brightness: the exported strand colours are a greyish olive
   // (the game tints them again in its own hair shader); hair pigment absorbs blue and green most, so brown reads brown
@@ -213,7 +212,7 @@ void main() {
   outC += sgRim * pow(1.0 - abs(dot(N, V)), 2.0);
   if (vT > 1.0) discard;
   // soft: the ribbon's rounded edge and the tip's fade; vCov: the share of the pixel a thinner strand covers
-  float soft = (1.0 - smoothstep(0.72, 1.0, abs(x))) * (1.0 - 0.75 * smoothstep(0.7, 1.0, vT));
+  float soft = (1.0 - smoothstep(0.55, 1.0, abs(x))) * (1.0 - 0.80 * smoothstep(0.65, 1.0, vT));
   float u = sgRand(gl_FragCoord.xy, vId, sgStochastic > 0.5 ? sgSeed + 1.0 : 0.0);
   float alpha = 1.0;
   #ifdef SG_HASHED
@@ -263,7 +262,7 @@ export function hairMaterial(THREE, shared, {msaa = true, width = 1, taper = 0.3
     sgHead: {value: 0}, sgLum: {value: 0.05}}]);
   Object.assign(U, shared);
   const m = new THREE.ShaderMaterial({uniforms: U, vertexShader: VERT, fragmentShader: FRAG, lights: true, side: THREE.DoubleSide,
-    transparent: false, depthWrite: true, alphaToCoverage: !!msaa, defines: {SG_CLONES: Math.max(1, clones | 0), SG_WARM: 'vec3(1.0, 0.84, 0.7)', ...(msaa ? {} : {SG_HASHED: 1})}});
+    transparent: false, depthWrite: true, alphaToCoverage: !!msaa, defines: {SG_CLONES: Math.max(1, clones | 0), SG_WARM: 'vec3(0.95, 0.93, 0.92)', ...(msaa ? {} : {SG_HASHED: 1})}});
   m.blending = THREE.CustomBlending;
   m.blendSrc = THREE.OneFactor; m.blendDst = THREE.ZeroFactor;
   m.blendSrcAlpha = THREE.OneFactor; m.blendDstAlpha = THREE.OneMinusSrcAlphaFactor;

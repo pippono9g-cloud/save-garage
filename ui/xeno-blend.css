@@ -284,6 +284,9 @@
   object-fit: cover;
   object-position: 50% 18%;
 }
+.xb-grid.xb-grid-compact .xb-thumb.is-live3d img {
+  object-position: 50% 50%;
+}
 .xb-grid.xb-grid-compact .xb-card {
   padding: 3px;
   border-radius: 7px;
@@ -393,4 +396,101 @@
 .xb-top-reset .note {
   margin: 0 !important;
   font-size: 11.5px !important;
+}
+/* My Model (5 Female + 5 Male local saved slots) */
+.xb-mymodel-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}
+.xb-mm-card {
+  background: #141926;
+  border: 1px solid #2a344c;
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.xb-mm-card.is-empty {
+  border-style: dashed;
+  background: rgba(15, 20, 32, 0.55);
+  align-items: stretch;
+  gap: 6px;
+}
+.xb-mm-top {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.xb-mm-thumb {
+  width: 68px;
+  height: 76px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0b0e15;
+  border: 1px solid #2a344c;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  color: #64748b;
+}
+.xb-mm-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.xb-mm-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.xb-mm-slot-tag {
+  font-size: 10px;
+  color: #7dd3fc;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.xb-mm-empty-txt {
+  font-size: 11.5px;
+  color: #64748b;
+}
+.xb-mm-name-inp {
+  min-width: 0 !important;
+  width: 100%;
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.xb-mm-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.xb-mm-badges span {
+  font-size: 10px;
+  color: #cbd5e1;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  padding: 1px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 210px;
+}
+.xb-mm-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.xb-btn-del:hover {
+  border-color: #f43f5e !important;
+  color: #fda4af !important;
 }

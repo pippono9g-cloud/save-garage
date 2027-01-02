@@ -18,7 +18,295 @@
     lastBodyIdx: -1,
     lastAutoWho: "",
     drawerOpen: false,
+    current: { face: null, hair: null, hairColour: null, body: null, skinTone: null, brows: null, lashes: null },
   };
+
+  const MY_MODEL_KEY = "vicelab_my_models_v1";
+  const MY_MODEL_SLOTS = 5;
+  const HAIR3D_THUMBS_KEY = "vicelab_hair3d_thumbs_v5";
+  let hairSnapTimer = null;
+  let hairBatchRunning = false;
+  let hairBatchStop = false;
+
+  function loadHair3dThumbs() {
+    try { return JSON.parse(localStorage.getItem(HAIR3D_THUMBS_KEY) || "{}") || {}; } catch { return {}; }
+  }
+  function saveHair3dThumb(g, kit, dataUrl) {
+    if (!dataUrl || dataUrl.length < 1500) return false;
+    try {
+      const map = loadHair3dThumbs();
+      map[`${g}:${kit}`] = dataUrl;
+      localStorage.setItem(HAIR3D_THUMBS_KEY, JSON.stringify(map));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function captureHeadSquareFrom3D() {
+    try {
+      if (typeof globalThis.__vlSnap3D === "function") {
+        const url = globalThis.__vlSnap3D({ size: 128, head: true, tilt: true });
+        if (url && url.length > 1500) return url;
+      }
+    } catch {}
+    return "";
+  }
+  function applyHairOnlyByNpc(who, npcId) {
+    const trigger = document.createElement("button");
+    trigger.type = "button";
+    trigger.dataset.act = "ns-use";
+    trigger.dataset.one = "hair";
+    trigger.dataset.who = who;
+    trigger.dataset.id = npcId;
+    trigger.style.display = "none";
+    document.body.appendChild(trigger);
+    trigger.click();
+    trigger.remove();
+  }
+  function updateHairCardImg(kit, url) {
+    const cardImg = document.querySelector(`#xb-body [data-kit="${kit}"] .xb-thumb img`);
+    if (cardImg) {
+      cardImg.src = url;
+      cardImg.parentElement.classList.remove("broken");
+      cardImg.parentElement.classList.add("is-live3d");
+    }
+  }
+  async function runHairBatchCapture(g) {
+    if (hairBatchRunning) {
+      hairBatchStop = true;
+      return;
+    }
+    const list = state.hair3dList?.[g] || [];
+    if (!list.length) return;
+    if (typeof globalThis.__vlSnap3D !== "function") {
+      showToast("3D preview not ready yet");
+      return;
+    }
+    const who = g === "male" ? "jason" : "lucia";
+    const saved = loadHair3dThumbs();
+    const todo = list.filter((x) => !saved[`${g}:${x.kit}`]);
+    if (!todo.length) {
+      showToast(`All ${list.length} 3D hair cards already captured!`);
+      return;
+    }
+    hairBatchRunning = true;
+    hairBatchStop = false;
+    const btn = document.getElementById("xb-snap-all");
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    let done = list.length - todo.length;
+    for (const x of todo) {
+      if (hairBatchStop || state.gender !== g) break;
+      const curBtn = document.getElementById("xb-snap-all");
+      if (curBtn) curBtn.textContent = `Stop (${done}/${list.length})`;
+      state.lastHash = x.hashId;
+      state.current.hair = { npcId: x.npcId, kit: x.kit, hash: x.hashId, label: x.name, hasXenoThumb: x.hasXenoThumb };
+      applyHairOnlyByNpc(who, x.npcId);
+      // Wait for the 3D hair asset & HD head pass to load cleanly
+      await sleep(1700);
+      if (hairBatchStop || state.gender !== g) break;
+      const url = captureHeadSquareFrom3D();
+      if (url) {
+        saveHair3dThumb(g, x.kit, url);
+        updateHairCardImg(x.kit, url);
+        done += 1;
+      }
+    }
+    hairBatchRunning = false;
+    hairBatchStop = false;
+    const endBtn = document.getElementById("xb-snap-all");
+    if (endBtn) endBtn.textContent = done >= list.length ? `All ${list.length} ✓` : `Capture All (${done}/${list.length})`;
+    showToast(`Captured ${done}/${list.length} tilted 3D hair cards!`);
+  }
+
+  function loadMyModels() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(MY_MODEL_KEY) || "null");
+      const norm = (arr) => {
+        const out = Array.isArray(arr) ? arr.slice(0, MY_MODEL_SLOTS) : [];
+        while (out.length < MY_MODEL_SLOTS) out.push(null);
+        return out;
+      };
+      return { female: norm(raw?.female), male: norm(raw?.male) };
+    } catch {
+      return { female: [null, null, null, null, null], male: [null, null, null, null, null] };
+    }
+  }
+
+  function saveMyModels(data) {
+    try {
+      localStorage.setItem(MY_MODEL_KEY, JSON.stringify(data));
+      return true;
+    } catch {
+      showToast("Storage full — try deleting an old slot");
+      return false;
+    }
+  }
+
+  function capturePreviewThumb(fallbackUrl) {
+    try {
+      if (typeof globalThis.__vlSnap3D === "function") {
+        const url = globalThis.__vlSnap3D({ size: 180, head: true });
+        if (url && url.length > 1500) return url;
+      }
+    } catch {}
+    return fallbackUrl || "";
+  }
+
+  function readCurrentModelSnapshot(slotIdx, customName) {
+    const g = state.gender;
+    const who = g === "male" ? "jason" : "lucia";
+    const norm = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+    // Read live slider values
+    const sliders = {};
+    let sliderCount = 0;
+    document.querySelectorAll('.ns-sliders-table .cl-sl input[type="range"]').forEach((inp) => {
+      const row = inp.closest(".cl-sl");
+      const rawLabel = (row?.querySelector("label")?.textContent || "").trim();
+      const details = inp.closest("details.cl-sl-grp");
+      const rawGroup = (details?.querySelector("summary.cl-sl-g > span")?.textContent || details?.querySelector("summary")?.textContent || "").trim();
+      if (!rawLabel) return;
+      sliders[`${rawGroup}:${rawLabel}`] = Number(inp.value);
+      sliderCount += 1;
+    });
+
+    // Read active hair colour
+    const hairCBtn = document.querySelector('#ns-hairc-box button[data-act="ns-haircolour"][aria-pressed="true"], button.ns-hairc[aria-pressed="true"]');
+    const hairColour = hairCBtn ? {
+      hash: hairCBtn.dataset.kit || hairCBtn.dataset.hash || "",
+      tone: hairCBtn.style?.getPropertyValue("--tone") || hairCBtn.getAttribute("style") || "",
+      label: hairCBtn.getAttribute("aria-label") || hairCBtn.title || "",
+    } : state.current.hairColour;
+
+    // Read active skin tone
+    const toneBtn = document.querySelector('#ns-tone-box button.ns-tone[aria-pressed="true"], button[data-act="ns-tone"][aria-pressed="true"]');
+    const skinTone = toneBtn ? {
+      kit: toneBtn.dataset.kit || "",
+      hex: toneBtn.dataset.hex || toneBtn.style?.getPropertyValue("--tone") || "",
+    } : state.current.skinTone;
+
+    // Read active brows & lashes
+    const pressedBits = Array.from(document.querySelectorAll('#ns-bits-box button.ns-bit[aria-pressed="true"], button[data-act="ns-facebit"][aria-pressed="true"]'));
+    let brows = state.current.brows;
+    let lashes = state.current.lashes;
+    for (const b of pressedBits) {
+      const part = (b.dataset.part || b.dataset.kind || "").toLowerCase();
+      const id = b.dataset.kit || b.dataset.hash || b.dataset.id || "";
+      if (!id) continue;
+      if (part.includes("lash")) lashes = { part: b.dataset.part || "lashes", id };
+      else brows = { part: b.dataset.part || "brows", id };
+    }
+
+    const face = state.current.face ? { ...state.current.face } : null;
+    const hair = state.current.hair ? { ...state.current.hair } : null;
+    const fallbackThumb = face?.hash ? `${THUMB_BASE}${face.hash}.webp`
+      : hair?.hasXenoThumb && hair?.hash ? `${THUMB_BASE}${hair.hash}.webp`
+      : hair?.npcId ? `https://savegarage.dev/assets3d/thumbs/npc/${hair.npcId}.webp` : "";
+
+    return {
+      name: (customName || "").trim() || `${g === "male" ? "Male" : "Female"} Model ${slotIdx + 1}`,
+      gender: g,
+      who,
+      savedAt: Date.now(),
+      thumb: capturePreviewThumb(fallbackThumb),
+      face,
+      hair,
+      hairColour,
+      skinTone,
+      brows,
+      lashes,
+      bodyLabel: state.current.body?.label || (state.lastBodyIdx > 0 ? `Body #${state.lastBodyIdx}` : ""),
+      sliders,
+      sliderCount,
+    };
+  }
+
+  function applySavedModel(model) {
+    if (!model) return;
+    const keepY = window.scrollY;
+    const lockY = () => { if (Math.abs(window.scrollY - keepY) > 8) window.scrollTo({ top: keepY, behavior: "instant" }); };
+    const who = model.gender === "male" ? "jason" : "lucia";
+    const norm = (s) => (s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+
+    // Restore current metadata
+    state.current.face = model.face || null;
+    state.current.hair = model.hair || null;
+    state.current.hairColour = model.hairColour || null;
+    state.current.skinTone = model.skinTone || null;
+    state.current.brows = model.brows || null;
+    state.current.lashes = model.lashes || null;
+
+    // Step 1: Apply Face
+    if (model.face?.hash) {
+      sendToViceLab({ part: "head", hash: model.face.hash, label: model.face.label || "Face" });
+    }
+
+    // Step 2: Apply Hair (delayed slightly so Face hash finishes cleanly)
+    setTimeout(() => {
+      if (model.hair?.npcId) {
+        const trigger = document.createElement("button");
+        trigger.type = "button";
+        trigger.dataset.act = "ns-use";
+        trigger.dataset.one = "hair";
+        trigger.dataset.who = who;
+        trigger.dataset.id = model.hair.npcId;
+        trigger.style.display = "none";
+        document.body.appendChild(trigger);
+        trigger.click();
+        trigger.remove();
+        state.lastHash = model.hair.hash || state.lastHash;
+      } else if (model.hair?.hash) {
+        sendToViceLab({ part: "hair", hash: model.hair.hash, label: model.hair.label || "Hair" });
+      }
+      lockY();
+    }, model.face?.hash ? 520 : 40);
+
+    // Step 3: Apply Skin tone, Hair colour, Brows/Lashes, and Sliders (NO auto-save!)
+    setTimeout(() => {
+      if (model.skinTone?.kit) {
+        const btn = document.querySelector(`#ns-tone-box button.ns-tone[data-kit="${model.skinTone.kit}"]:not([disabled]), button[data-act="ns-tone"][data-kit="${model.skinTone.kit}"]:not([disabled])`);
+        if (btn) btn.click();
+      }
+      if (model.hairColour?.hash) {
+        const btn = document.querySelector(`#ns-hairc-box button[data-act="ns-haircolour"][data-kit="${model.hairColour.hash}"]:not([disabled])`);
+        if (btn) btn.click();
+      }
+      if (model.brows?.id) {
+        const btn = Array.from(document.querySelectorAll('#ns-bits-box button.ns-bit:not([disabled])')).find((b) => (b.dataset.kit || b.dataset.hash || b.dataset.id) === model.brows.id);
+        if (btn) btn.click();
+      }
+      if (model.lashes?.id) {
+        const btn = Array.from(document.querySelectorAll('#ns-bits-box button.ns-bit:not([disabled])')).find((b) => (b.dataset.kit || b.dataset.hash || b.dataset.id) === model.lashes.id);
+        if (btn) btn.click();
+      }
+
+      const savedSliders = model.sliders || {};
+      const wanted = new Map();
+      for (const [k, v] of Object.entries(savedSliders)) wanted.set(norm(k), Number(v));
+      if (wanted.size) {
+        const inputs = Array.from(document.querySelectorAll('.ns-sliders-table .cl-sl input[type="range"]:not([disabled])'));
+        let last = null;
+        for (const inp of inputs) {
+          const row = inp.closest(".cl-sl");
+          const rawLabel = (row?.querySelector("label")?.textContent || "").trim();
+          const details = inp.closest("details.cl-sl-grp");
+          const rawGroup = (details?.querySelector("summary.cl-sl-g > span")?.textContent || details?.querySelector("summary")?.textContent || "").trim();
+          const key = norm(`${rawGroup}:${rawLabel}`);
+          if (!wanted.has(key)) continue;
+          const val = wanted.get(key);
+          if (Number(inp.value) !== val) {
+            inp.value = String(val);
+            inp.dispatchEvent(new Event("input", { bubbles: true }));
+            last = inp;
+          }
+        }
+        if (last) last.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      lockY();
+      setTimeout(lockY, 180);
+      showToast(`Loaded "${model.name}" — press Save edits to apply to your save!`);
+    }, (model.face?.hash ? 520 : 40) + (model.hair?.npcId || model.hair?.hash ? 420 : 40));
+  }
 
   function showToast(msg) {
     let t = document.getElementById("xb-toast");
@@ -384,6 +672,7 @@
           <button type="button" data-xt="skintone" class="${state.tab === "skintone" ? "active" : ""}">Skin tone</button>
           <button type="button" data-xt="brows" class="${state.tab === "brows" ? "active" : ""}">Brows &amp; Lashes</button>
           <button type="button" data-xt="sliders" class="${state.tab === "sliders" ? "active" : ""}">Sliders</button>
+          <button type="button" data-xt="mymodel" class="${state.tab === "mymodel" ? "active" : ""}">My Model</button>
         </div>
       </div>
       <div class="xb-bar" id="xb-tools"></div>
@@ -676,6 +965,94 @@
       return;
     }
 
+    if (state.tab === "mymodel") {
+      const store = loadMyModels();
+      const slots = store[g];
+      const used = slots.filter(Boolean).length;
+      const gLabel = g === "male" ? "Male · Jason" : "Female · Lucia";
+      tools.innerHTML = `<span style="font-size:11.5px;color:#cbd5e1"><strong>My Model (${gLabel})</strong> — Saved <strong>${used}/${MY_MODEL_SLOTS}</strong> · Load to preview &amp; edit, then press <strong>Save edits</strong> to apply to your game save.</span>`;
+      body.innerHTML = `<div class="xb-mymodel-grid">${slots.map((m, idx) => {
+        if (!m) {
+          return `
+            <div class="xb-mm-card is-empty" data-mm-slot="${idx}">
+              <div class="xb-mm-slot-tag">Slot ${idx + 1}</div>
+              <div class="xb-mm-empty-txt">Empty slot</div>
+              <input type="text" class="xb-input xb-mm-name-inp" data-mm-name="${idx}" placeholder="${g === "male" ? "Male" : "Female"} Model ${idx + 1}" maxlength="32">
+              <button type="button" class="xb-btn primary" data-mm-save="${idx}">+ Save current model</button>
+            </div>`;
+        }
+        const safeName = (m.name || `Model ${idx + 1}`).replace(/"/g, "&quot;");
+        const dt = m.savedAt ? new Date(m.savedAt).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+        const badges = [];
+        if (m.face?.label) badges.push(`Face: ${m.face.label}`);
+        if (m.hair?.label) badges.push(`Hair: ${m.hair.label}`);
+        if (m.skinTone?.hex) badges.push(`Skin: ${m.skinTone.hex}`);
+        if (m.bodyLabel) badges.push(m.bodyLabel);
+        else if (m.sliderCount) badges.push(`${m.sliderCount} sliders`);
+        return `
+          <div class="xb-mm-card" data-mm-slot="${idx}">
+            <div class="xb-mm-top">
+              <div class="xb-mm-thumb">${m.thumb ? `<img src="${m.thumb}" alt="${safeName}">` : `<span>#${idx + 1}</span>`}</div>
+              <div class="xb-mm-meta">
+                <div class="xb-mm-slot-tag">Slot ${idx + 1} · ${dt}</div>
+                <input type="text" class="xb-input xb-mm-name-inp" data-mm-rename="${idx}" value="${safeName}" maxlength="32" aria-label="Model name">
+                <div class="xb-mm-badges">${badges.map((b) => `<span>${b.replace(/</g, "&lt;")}</span>`).join("") || "<span>Saved look</span>"}</div>
+              </div>
+            </div>
+            <div class="xb-mm-actions">
+              <button type="button" class="xb-btn primary" data-mm-load="${idx}">Load &amp; Apply</button>
+              <button type="button" class="xb-btn" data-mm-save="${idx}">Overwrite</button>
+              <button type="button" class="xb-btn xb-btn-del" data-mm-del="${idx}">Delete</button>
+            </div>
+          </div>`;
+      }).join("")}</div>`;
+      foot.innerHTML = `<span>Stored locally in browser (5 Female + 5 Male slots) · Never overwrites your save until you click Save edits.</span>`;
+
+      body.querySelectorAll("[data-mm-save]").forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.mmSave);
+          const nameEl = body.querySelector(`[data-mm-name="${idx}"], [data-mm-rename="${idx}"]`);
+          const data = loadMyModels();
+          const snap = readCurrentModelSnapshot(idx, nameEl?.value);
+          data[g][idx] = snap;
+          if (saveMyModels(data)) {
+            showToast(`Saved "${snap.name}" to ${gLabel} Slot ${idx + 1}`);
+            render();
+          }
+        };
+      });
+      body.querySelectorAll("[data-mm-load]").forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.mmLoad);
+          const data = loadMyModels();
+          const model = data[g][idx];
+          if (!model) return;
+          applySavedModel(model);
+        };
+      });
+      body.querySelectorAll("[data-mm-del]").forEach((btn) => {
+        btn.onclick = () => {
+          const idx = Number(btn.dataset.mmDel);
+          const data = loadMyModels();
+          const oldName = data[g][idx]?.name || `Slot ${idx + 1}`;
+          data[g][idx] = null;
+          saveMyModels(data);
+          showToast(`Cleared "${oldName}"`);
+          render();
+        };
+      });
+      body.querySelectorAll("[data-mm-rename]").forEach((inp) => {
+        inp.onchange = () => {
+          const idx = Number(inp.dataset.mmRename);
+          const data = loadMyModels();
+          if (!data[g][idx]) return;
+          data[g][idx].name = inp.value.trim() || `Model ${idx + 1}`;
+          saveMyModels(data);
+        };
+      });
+      return;
+    }
+
     if (state.tab === "faces") {
       let list = state.db.faces[g] || [];
       if (state.faceFilter === "named") list = list.filter((x) => !/^face\s+\d+$/i.test(x.name));
@@ -694,10 +1071,12 @@
       tools.querySelectorAll("[data-ff]").forEach((b) => { b.onclick = () => { state.faceFilter = b.dataset.ff; state.page = 1; render(); }; });
     } else if (state.tab === "hair") {
       const list3dAll = state.hair3dList?.[g] || [];
+      const saved3dMap = loadHair3dThumbs();
+      const capturedCount = list3dAll.filter((x) => !!saved3dMap[`${g}:${x.kit}`]).length;
       tools.innerHTML = `
         <button class="xb-btn ${state.hairSub === "styles" ? "active" : ""}" data-hs="styles">Styles (${list3dAll.length})</button>
         <button class="xb-btn ${state.hairSub === "colours" ? "active" : ""}" data-hs="colours">Colours</button>
-        ${state.hairSub === "styles" ? `<input class="xb-input" id="xb-search" placeholder="Search kind/name/hash (e.g. bob, ponytail)…" value="${state.search}">` : ""}
+        ${state.hairSub === "styles" ? `<input class="xb-input" id="xb-search" placeholder="Search kind/name/hash…" value="${state.search}"><button class="xb-btn" id="xb-snap-hair" type="button" title="Capture tilted 3D head+hair onto the active card">Snap 3D</button><button class="xb-btn primary" id="xb-snap-all" type="button" title="Auto-capture tilted 3D head+hair portrait for ALL hairstyles">${hairBatchRunning ? `Stop (${capturedCount}/${list3dAll.length})` : capturedCount >= list3dAll.length ? `All ${list3dAll.length} ✓` : `Capture All (${capturedCount}/${list3dAll.length})`}</button>` : ""}
       `;
       tools.querySelectorAll("[data-hs]").forEach((b) => { b.onclick = () => { state.hairSub = b.dataset.hs; state.page = 1; render(); }; });
       if (state.hairSub === "styles") {
@@ -705,11 +1084,14 @@
         let list = list3dAll;
         if (q) list = list.filter((x) => x.name.toLowerCase().includes(q) || x.kind.toLowerCase().includes(q) || x.texture.toLowerCase().includes(q) || x.kit.includes(q));
         const shown = list.slice((state.page - 1) * state.pageSize, state.page * state.pageSize);
+        const saved3d = loadHair3dThumbs();
         body.innerHTML = `<div class="xb-grid xb-grid-compact">${shown.map((x) => {
           const fallbackDots = `<div class="xb-thumb-fb" style="flex-direction:column;gap:4px"><div style="display:flex;gap:4px;justify-content:center"><span style="width:16px;height:16px;border-radius:50%;background:${x.colorA || "#334155"};border:1px solid rgba(255,255,255,0.25)"></span>${x.colorB ? `<span style="width:16px;height:16px;border-radius:50%;background:${x.colorB};border:1px solid rgba(255,255,255,0.25)"></span>` : ""}</div><span style="text-transform:capitalize">${x.kind}</span></div>`;
-          const thumb = x.hasXenoThumb
-            ? thumbHtml(x.hashId, x.name)
-            : `<div class="xb-thumb"><img src="https://savegarage.dev/assets3d/thumbs/npc/${x.npcId}.webp" alt="${x.name.replace(/"/g, "&quot;")}" loading="lazy" referrerpolicy="no-referrer">${fallbackDots}</div>`;
+          const liveSnap = saved3d[`${g}:${x.kit}`];
+          const src = liveSnap || (x.hasXenoThumb ? `${THUMB_BASE}${x.hashId}.webp` : "");
+          const thumb = src
+            ? `<div class="xb-thumb${liveSnap ? " is-live3d" : ""}"><img src="${src}" alt="${x.name.replace(/"/g, "&quot;")}" loading="lazy" referrerpolicy="no-referrer">${fallbackDots}</div>`
+            : `<div class="xb-thumb broken">${fallbackDots}</div>`;
           return `
           <button type="button" class="xb-card ${state.lastHash === x.hashId ? "active" : ""}" data-h3d="${x.npcId}" data-kit="${x.kit}" data-h="${x.hashId}" data-n="${x.name.replace(/"/g, "&quot;")}" title="${x.name.replace(/"/g, "&quot;")} (${x.kit})">
             ${thumb}
@@ -718,6 +1100,22 @@
         }).join("")}</div>`;
         renderPager(list.length);
         tools.querySelector("#xb-search").oninput = (e) => { state.search = e.target.value; state.page = 1; const pos = e.target.selectionStart; render(); const i = document.getElementById("xb-search"); if (i) { i.focus(); i.setSelectionRange(pos, pos); } };
+        const snapBtn = tools.querySelector("#xb-snap-hair");
+        if (snapBtn) {
+          snapBtn.onclick = () => {
+            const kit = state.current.hair?.kit;
+            if (!kit) { showToast("Select a hairstyle first"); return; }
+            const url = captureHeadSquareFrom3D();
+            if (!url) { showToast("3D preview not ready yet"); return; }
+            saveHair3dThumb(g, kit, url);
+            updateHairCardImg(kit, url);
+            showToast(`Updated tilted 3D card for "${state.current.hair.label}"`);
+          };
+        }
+        const snapAllBtn = tools.querySelector("#xb-snap-all");
+        if (snapAllBtn) {
+          snapAllBtn.onclick = () => { void runHairBatchCapture(g); };
+        }
       } else {
         enhanceViceLabCards();
         return;
@@ -782,6 +1180,7 @@
         const keepY = window.scrollY;
         const lockY = () => { if (Math.abs(window.scrollY - keepY) > 8) window.scrollTo({ top: keepY, behavior: "instant" }); };
         state.lastHash = el.dataset.h;
+        state.current.hair = { npcId, kit, hash: el.dataset.h, label, hasXenoThumb: !!el.querySelector("img[src*='xenoking']") };
         const who = state.gender === "male" ? "jason" : "lucia";
         const trigger = document.createElement("button");
         trigger.type = "button";
@@ -796,6 +1195,15 @@
         lockY();
         setTimeout(lockY, 150);
         setTimeout(lockY, 420);
+        // Auto-capture live tilted 3D head+hair snapshot onto this hairstyle card once rendered!
+        clearTimeout(hairSnapTimer);
+        hairSnapTimer = setTimeout(() => {
+          if (hairBatchRunning || state.current.hair?.kit !== kit) return;
+          const url = captureHeadSquareFrom3D();
+          if (!url) return;
+          saveHair3dThumb(g, kit, url);
+          updateHairCardImg(kit, url);
+        }, 2200);
         showToast(`3D Hair: ${label} (0x${kit.toUpperCase()}, face & body kept)`);
         body.querySelectorAll(".xb-card").forEach((c) => c.classList.toggle("active", c === el));
       };
@@ -803,6 +1211,7 @@
     body.querySelectorAll("[data-h]").forEach((el) => {
       if (el.dataset.h3d !== undefined) return;
       el.onclick = () => {
+        if (el.dataset.p === "head") state.current.face = { hash: el.dataset.h, label: el.dataset.n };
         sendToViceLab({ part: el.dataset.p, hash: el.dataset.h, label: el.dataset.n });
         body.querySelectorAll(".xb-card").forEach((c) => c.classList.toggle("active", c === el));
       };
@@ -813,6 +1222,7 @@
         const ub = (state.bodyShapes?.[g] || []).find((x) => x.idx === idx);
         if (!ub) return;
         state.lastBodyIdx = idx;
+        state.current.body = { idx, label: `Body #${ub.idx} (${ub.count} NPCs)` };
         applyExactBodyShape(ub.sliders, `Body #${ub.idx} (${ub.count} NPCs)`);
         body.querySelectorAll("[data-ubody]").forEach((c) => c.classList.toggle("active", c === el));
       };
@@ -865,6 +1275,7 @@
       el.onclick = () => {
         const preset = SHAPE_MAP[el.dataset.shape];
         if (!preset) return;
+        state.current.body = { idx: -1, label: `Preset: ${el.dataset.shape}` };
         applyExactBodyShape(preset, `Preset "${el.dataset.shape}"`);
         body.querySelectorAll("[data-shape]").forEach((b) => b.classList.toggle("active", b === el));
       };

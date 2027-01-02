@@ -15535,7 +15535,7 @@
     const slot = main.querySelector('[data-ns-preview]');
     if (!slot) { NSP.instance?.dispose(); NSP.instance = null; return; }
     if (!NSP.module) {
-      if (!NSP.run) NSP.run = Promise.all([import('./npc-preview.js' + m3dVer() + '&vl=soft2'), import('./wardrobe/viewer-npc.js' + m3dVer() + '&vl=perf1')])
+      if (!NSP.run) NSP.run = Promise.all([import('./npc-preview.js' + m3dVer() + '&vl=soft7'), import('./wardrobe/viewer-npc.js' + m3dVer() + '&vl=perf1')])
         .then(([preview, models]) => { NSP.module = {preview, models}; })
         .catch(() => { const el = main.querySelector('[data-ns-preview]'); if (el) el.textContent = T('Preview could not load. Reload to try again.'); })
         .finally(() => { NSP.run = null; if (NSP.module) nsPreviewMount(); });

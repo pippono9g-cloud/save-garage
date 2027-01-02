@@ -599,5 +599,60 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
       }
     }
   }
+  // ViceLab: synchronous same-tick 3D snapshot (tight tilted 3/4 head+hair only, restores user's camera with zero flicker)
+  globalThis.__vlSnap3D = ({size = 128, head = true, tilt = true} = {}) => {
+    try {
+      if (!viewer?.renderer?.domElement || !viewer.draw) return '';
+      const cam = viewer.camera, ctrl = viewer.controls;
+      const savedPos = cam?.position ? [cam.position.x, cam.position.y, cam.position.z] : null;
+      const savedTgt = ctrl?.target ? [ctrl.target.x, ctrl.target.y, ctrl.target.z] : null;
+      const savedMin = ctrl?.minDistance, savedNear = cam?.near;
+      if (head && tilt && cam && ctrl) {
+        viewer.preset?.('face');
+        const t = ctrl.target, p = cam.position;
+        const dist = Math.hypot(p.x - t.x, p.y - t.y, p.z - t.z);
+        if (dist > 0) {
+          t.y += 0.028;
+          // Tighter 3/4 head+hair portrait zoom (v57)
+          const nd = Math.max(dist * 0.96, 0.28);
+          const nx = 0.46, ny = 0.12, nz = 0.88, len = Math.hypot(nx, ny, nz);
+          ctrl.minDistance = Math.min(ctrl.minDistance || nd, nd * 0.5);
+          cam.near = 0.005;
+          cam.updateProjectionMatrix?.();
+          p.set(t.x + (nx / len) * nd, t.y + (ny / len) * nd, t.z + (nz / len) * nd);
+          ctrl.update?.();
+        }
+      }
+      viewer.draw();
+      const canvas = viewer.renderer.domElement;
+      if (!canvas.width || !canvas.height) return '';
+      const out = document.createElement('canvas');
+      out.width = size; out.height = size;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#0f1420';
+      ctx.fillRect(0, 0, size, size);
+      if (head) {
+        const crop = Math.min(canvas.width, canvas.height) * (tilt ? 0.82 : 0.72);
+        const sx = (canvas.width - crop) / 2;
+        const sy = Math.max(0, (canvas.height - crop) * (tilt ? 0.41 : 0.16));
+        ctx.drawImage(canvas, sx, sy, crop, crop, 0, 0, size, size);
+      } else {
+        const scale = Math.max(size / canvas.width, size / canvas.height);
+        const w = canvas.width * scale, h = canvas.height * scale;
+        ctx.drawImage(canvas, (size - w) / 2, (size - h) * 0.12, w, h);
+      }
+      const url = out.toDataURL('image/jpeg', 0.72);
+      // Restore user's exact camera right away so the live preview doesn't jump
+      if (savedPos && savedTgt && cam && ctrl) {
+        cam.position.set(savedPos[0], savedPos[1], savedPos[2]);
+        ctrl.target.set(savedTgt[0], savedTgt[1], savedTgt[2]);
+        if (savedMin != null) ctrl.minDistance = savedMin;
+        if (savedNear != null) { cam.near = savedNear; cam.updateProjectionMatrix?.(); }
+        ctrl.update?.();
+        viewer.draw();
+      }
+      return url && url.length > 1500 ? url : '';
+    } catch { return ''; }
+  };
   return {update, dispose};
 }

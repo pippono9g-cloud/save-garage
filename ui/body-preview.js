@@ -1,6 +1,6 @@
 // Save Garage - GNU GPL v3 with the additional terms in NOTICE; see LICENSE.
 import * as THREE from 'three';
-import * as hair from './wardrobe/viewer-hair.js?vl=hair11';
+import * as hair from './wardrobe/viewer-hair.js?vl=hair13';
 import * as look from './wardrobe/viewer-look.js';
 import {greenUp} from './wardrobe/avatar-stream.js';
 import * as npc from './wardrobe/viewer-npc.js';
