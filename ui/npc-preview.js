@@ -357,7 +357,7 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
     key = next;
     appliedToneKey = null;
     const job = ++serial;
-    ctl?.abort(); hdCtl?.abort(); viewer?.dispose(); viewer = null; poseApply = null; baseLights = null; baseCamLimits = null; hdLoaded = false; activeCam = 'front';
+    ctl?.abort(); hdCtl?.abort(); viewer?.dispose(); viewer = null; poseApply = null; baseLights = null; baseCamLimits = null; hdLoaded = false;
     const controller = ctl = new AbortController(), signal = controller.signal;
     const E = escape, label = choice.name || choice.who, fKey = faceKeyOf(choice), savedPhoto = getCustomFace(fKey);
     const portraitSrc = savedPhoto || choice.face || '';
@@ -571,6 +571,19 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
       const resolved = activeResolved = {...choice.base, ...model, poses: choice.base?.poses || {}};
       if (mixFace && mixFace.base.web.url !== model.base.web.url) resolved.head = mixFace.base;
       if (mixHair) { resolved.hair = mixHair.hair; resolved.scalp = mixHair === choice.base ? choice.base.scalp : null; }
+      // ViceLab: real 3D Brows & Lashes preview from the picked donor NPC model hash (ns-facebit)
+      const findDonorByModel = models => {
+        if (!Array.isArray(models) || !models.length || !index?.[choice.who]) return null;
+        const pool = Object.values(index[choice.who]);
+        for (const mh of models) {
+          const key = String(mh || '').toLowerCase().replace(/^0x/, '');
+          const hit = pool.find(e => e?.hair && (String(e.id || '').toLowerCase() === key || String(e.model || '').toLowerCase().includes(key)));
+          if (hit?.hair) return hit.hair;
+        }
+        return null;
+      };
+      resolved.browsHair = findDonorByModel(choice.browsModels);
+      resolved.lashesHair = findDonorByModel(choice.lashesModels);
       await body.dress(v, choice.base, {who: choice.who, model: choice.id || 'own', resolved, pieces,
         bodyOnly: !pieces.length, assets: choice.assets, hairColour: choice.hairColour, strandHair: true, tier: x => bestTier(x, false), signal, disposeTree: mod.disposeTree});
       if (signal.aborted || job !== serial) return;
@@ -583,7 +596,9 @@ export function create({loadViewer, loadBody, loadIndex, loadStances, resolve, e
       applySkinTone(v, currentTone, currentWho);
       body.frameBody(v);
       baseCamLimits = snapshotCameraLimits(v);
+      markCam(activeCam);
       applyCameraView(v, activeCam, baseCamLimits);
+      if (activeCam === 'face') applyLightPreset(v, FACE_LIGHT);
       if (spinning) v.setSpin?.(true);
       v.render();
       const portrait = root.querySelector('.ns-preview-portrait'); if (portrait) portrait.hidden = true;

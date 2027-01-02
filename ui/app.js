@@ -15535,7 +15535,7 @@
     const slot = main.querySelector('[data-ns-preview]');
     if (!slot) { NSP.instance?.dispose(); NSP.instance = null; return; }
     if (!NSP.module) {
-      if (!NSP.run) NSP.run = Promise.all([import('./npc-preview.js' + m3dVer() + '&vl=soft7'), import('./wardrobe/viewer-npc.js' + m3dVer() + '&vl=perf1')])
+      if (!NSP.run) NSP.run = Promise.all([import('./npc-preview.js' + m3dVer() + '&vl=soft9'), import('./wardrobe/viewer-npc.js' + m3dVer() + '&vl=perf1')])
         .then(([preview, models]) => { NSP.module = {preview, models}; })
         .catch(() => { const el = main.querySelector('[data-ns-preview]'); if (el) el.textContent = T('Preview could not load. Reload to try again.'); })
         .finally(() => { NSP.run = null; if (NSP.module) nsPreviewMount(); });
@@ -15559,6 +15559,14 @@
     const hairRow = hairPick && (R?.hairColours?.[who] || []).find(x => x[0] === hairPick.hash);
     const hairFrom = vlSource(R?.presets?.[who] || [], saved, pick, pick?.parts || CL_PARTS, 'hair');
     const hairColour = hairRow ? [hairRow[2], hairRow[3]] : (R?.presets?.[who] || []).find(p => p.id === hairFrom)?.hairColour || null;
+    const savedCustom = clEdit(s.applied?.charLooks)[who]?.custom || [];
+    const bitPick = part => (pick?.custom || []).find(e => e.part === part) || savedCustom.find(e => e.part === part);
+    const bitModels = part => {
+      const e = bitPick(part);
+      if (!e?.hash) return null;
+      const row = (R?.faceBits?.[who]?.[part] || []).find(x => x[0] === e.hash);
+      return row?.[1]?.length ? row[1] : null;
+    };
     const choice = {who, id: code ? code.id || '' : look?.id || '', name: code ? code.name : swapped ? model.name : preset?.name || whoName(who),
       codePreview: !!code, codeModel: preset?.previewModel || (preset?.custom ? preset.model : ''), sourceLook: preset?.sourceLook,
       kitCounts: preset?.kitCounts || null, bodyKitCount: preset?.bodyKits?.length || 0, problem: code?.problem,
@@ -15567,6 +15575,8 @@
       assets: S.models3d?.assets,
       skinTone: skinHex ? '#' + skinHex : '',
       hairColour,
+      browsModels: bitModels('brows'),
+      lashesModels: bitModels('lashes'),
       shape: NSP.module.preview.shapeAmounts(R?.sliders, saved?.shape, code ? {shape: codeShape} : livePick),
       pieces: (draftOf(s.file).npcDress?.[who]?.kits?.map(k => k[0]) || oeChar(s.file, who)?.current?.kits?.map(k => k.id) || [])
         .map(id => w3dItem(who, id)).filter(g => g?.src?.web && !g.hair),
@@ -15586,7 +15596,7 @@
         || (vlSource(list, now, pick, parts, 'body') === 'own' && now?.now !== 'own' ? {} : now?.shape || saved?.shape);
       choice.shape = NSP.module.preview.shapeAmounts(R?.sliders, kits, livePick);
     }
-    if (!NSP.instance) NSP.instance = NSP.module.preview.create({loadViewer: m3dModule, loadBody: () => import('./body-preview.js' + m3dVer() + '&vl=soft1'), loadStances: () => import('./wardrobe/viewer-stances.js' + m3dVer()), escape: esc, translate: T,
+    if (!NSP.instance) NSP.instance = NSP.module.preview.create({loadViewer: m3dModule, loadBody: () => import('./body-preview.js' + m3dVer() + '&vl=bl2'), loadStances: () => import('./wardrobe/viewer-stances.js' + m3dVer()), escape: esc, translate: T,
       loadIndex: async signal => {
         if (!S.models3d) await m3dLoad();
         const a = S.models3d?.assets, base = a?.base;

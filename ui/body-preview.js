@@ -589,7 +589,18 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
     // Parent strand files to the head in bind space so they follow stance and idle.
     const strands = baked ? baked.hair : C.hair;
     const face = strands?.hdp && tier(strands) === strands.hdp && strands.hdpFace;
-    for (const files of [C.scalp, face && {web: face}, strands]) {
+    const extraBits = [
+      C.browsHair ? {files: C.browsHair, keepSlot: 'brows'} : null,
+      C.lashesHair ? {files: C.lashesHair, keepSlot: 'lashes'} : null,
+    ].filter(Boolean);
+    const strandJobs = [
+      C.scalp ? {files: C.scalp, keepSlot: 'hair'} : null,
+      face ? {files: {web: face}, keepSlot: null} : null,
+      strands ? {files: strands, keepSlot: null, dropSlots: extraBits.map(x => x.keepSlot)} : null,
+      ...extraBits,
+    ].filter(Boolean);
+    for (const job of strandJobs) {
+      const files = job.files;
       if (!files || !head) continue;
       try {
         // ViceLab: the viewer turns strand lines into flat wire ribbons as it opens a file; the preview keeps the lines
@@ -598,11 +609,19 @@ export async function dress(viewer, player, {who, model, pieces, assets, baked, 
         if (strandHair) viewer.hairMaker = () => false;
         let obj;
         try { obj = await open(src); } finally { viewer.hairMaker = maker; }
-        if (files === C.scalp) {
+        if (job.keepSlot) {
           const remove = [];
-          obj.traverse(o => { if (o.isLine && hair.slotOf(o) !== 'hair') remove.push(o); });
+          obj.traverse(o => { if (o.isLine && hair.slotOf(o) !== job.keepSlot) remove.push(o); });
           for (const line of remove) { line.removeFromParent(); disposeTree(line); }
         }
+        if (job.dropSlots?.length) {
+          const drop = new Set(job.dropSlots), remove = [];
+          obj.traverse(o => { if (o.isLine && drop.has(hair.slotOf(o))) remove.push(o); });
+          for (const line of remove) { line.removeFromParent(); disposeTree(line); }
+        }
+        let hasLines = false;
+        obj.traverse(o => { if (o.isLine) hasLines = true; });
+        if ((job.keepSlot === 'brows' || job.keepSlot === 'lashes') && !hasLines) { disposeTree(obj); continue; }
         if (files === strands && hairColour) colourHair(THREE, obj, hairColour);
         if (files === strands && !C.scalp && (!bodyOnly || strandHair)) tintScalp(THREE, [root, donor], obj);
         const shared = hair.sharedUniforms(THREE);
